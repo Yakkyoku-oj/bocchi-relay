@@ -32,6 +32,10 @@ Use only the selected root for `planning/`, `issues/`, and `changelogs/`. Never 
 7. When the user approves or scope is clearly limited, create `ISSUE-0001.md`, `ISSUE-0002.md`, etc. using the next available numeric id.
 8. Preserve existing issue files; do not renumber them.
 9. Update status in-place when requested instead of deleting issue files.
+10. Keep each Issue small and link to the planning section that defines it instead of copying the plan into the Issue.
+11. When creating a Bundle, write its `Risk:` line (`data-migration`, `storage`, `recovery`, `permission`, or `なし`) and list members as `N. [ISSUE-NNNN](../ISSUE-NNNN.md)`. Bundle IDs have two or more digits.
+12. Issue only on the default branch, one agent at a time, so numbers never collide.
+13. In v1 projects (`<doc-root>/issues/governance.json` exists), finish by running `execute-implementation-bundle`'s audit with `--update-master`; do not hand-edit counts or lists in the Master or README.
 
 ## Issue Format
 

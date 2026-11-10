@@ -1,0 +1,243 @@
+"""v1 audit tests on synthetic repositories only."""
+
+import datetime as dt
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "skills" / "execute-implementation-bundle" / "scripts"
+AUDIT = SCRIPTS / "audit_bundle.py"
+INIT = ROOT / "skills" / "implementation-governance-init" / "scripts" / "initialize_governance.py"
+sys.path.insert(0, str(SCRIPTS))
+import audit_bundle  # noqa: E402
+
+TODAY = dt.date(2026, 11, 10)
+MARKERS = f"{audit_bundle.GENERATED_START}\n{audit_bundle.GENERATED_END}\n"
+
+
+def issue(number, status="open", depends=(), extra="", updated="2026-11-01"):
+    deps = ", ".join(f"ISSUE-{d:04d}" for d in depends)
+    return (
+        f"---\nid: ISSUE-{number:04d}\nstatus: {status}\ndepends_on: [{deps}]\n{extra}"
+        f"updated_at: {updated}\n---\n\n# ISSUE-{number:04d} Synthetic {number}\n"
+    )
+
+
+def bundle(number, members, risk="なし"):
+    lines = "\n".join(f"{i}. [ISSUE-{m:04d}](../ISSUE-{m:04d}.md) item" for i, m in enumerate(members, 1))
+    return f"# BUNDLE-{number:02d} Synthetic bundle\n\nRisk: {risk}\n\n## Issues\n\n{lines}\n"
+
+
+class Project:
+    def __init__(self, root: Path, doc="documents", agents=True, governance=True):
+        self.root = root
+        self.issues = root / doc / "issues"
+        (self.issues / "bundles").mkdir(parents=True)
+        (self.issues / "MASTER-IMPLEMENTATION.md").write_text("# Master\n\n" + MARKERS, encoding="utf-8")
+        if agents:
+            (root / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
+        if governance:
+            (self.issues / "governance.json").write_text(json.dumps({"rules_version": "1"}), encoding="utf-8")
+
+    def add_issue(self, number, **kw):
+        (self.issues / f"ISSUE-{number:04d}.md").write_text(issue(number, **kw), encoding="utf-8")
+
+    def add_bundle(self, number, members, risk="なし"):
+        (self.issues / "bundles" / f"BUNDLE-{number:02d}-synthetic.md").write_text(bundle(number, members, risk), encoding="utf-8")
+
+    def audit(self, selected=None):
+        return audit_bundle.audit(self.root, selected, today=TODAY)
+
+
+class AuditTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.project = Project(Path(self.tmp.name))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_two_and_three_digit_bundle_ids(self):
+        p = self.project
+        p.add_issue(1, status="done")
+        p.add_issue(2)
+        p.add_bundle(7, [1])
+        p.add_bundle(113, [2], risk="storage, permission")
+        result, valid = p.audit("BUNDLE-113")
+        self.assertTrue(valid, result["errors"])
+        self.assertEqual(result["bundle"]["next_ready"], "ISSUE-0002")
+        self.assertEqual(result["bundle"]["risk"], ["storage", "permission"])
+        self.assertEqual([b["id"] for b in result["incomplete_bundles"]], ["BUNDLE-113"])
+        self.assertTrue(p.audit("BUNDLE-07")[1])
+        self.assertFalse(p.audit("BUNDLE-7")[1])
+
+    def test_dependency_cycle_is_error(self):
+        p = self.project
+        p.add_issue(1, depends=(2,))
+        p.add_issue(2, depends=(1,))
+        p.add_bundle(1, [1, 2])
+        result, valid = p.audit()
+        self.assertFalse(valid)
+        self.assertTrue(any(e.startswith("dependency cycle") for e in result["errors"]))
+
+    def test_missing_and_duplicate_membership(self):
+        p = self.project
+        p.add_issue(1)
+        p.add_issue(2)
+        p.add_issue(3)
+        p.add_bundle(1, [1, 3])
+        p.add_bundle(2, [3, 4])
+        result, valid = p.audit()
+        self.assertFalse(valid)
+        errors = "\n".join(result["errors"])
+        self.assertIn("ISSUE-0002 belongs to 0 bundles", errors)
+        self.assertIn("ISSUE-0003 belongs to 2 bundles", errors)
+        self.assertIn("BUNDLE-02 references missing ISSUE-0004", errors)
+
+    def test_block_list_dependencies(self):
+        p = self.project
+        p.add_issue(1)
+        (p.issues / "ISSUE-0002.md").write_text(
+            "---\nid: ISSUE-0002\nstatus: open\ndepends_on:\n  - ISSUE-0001\n---\n\n# Two\n", encoding="utf-8"
+        )
+        p.add_bundle(1, [1, 2])
+        result, _ = p.audit("BUNDLE-01")
+        members = {m["id"]: m for m in result["bundle"]["members"]}
+        self.assertEqual(members["ISSUE-0002"]["unmet_dependencies"], ["ISSUE-0001"])
+
+    def test_blocked_inventory_and_acceptance_queue(self):
+        p = self.project
+        p.add_issue(1, status="blocked", extra="blocked_reason: user_acceptance\n", updated="2026-10-01")
+        p.add_issue(2, status="blocked", extra="blocked_reason: external\n", updated="2026-10-20")
+        p.add_issue(3, status="blocked", updated="2026-11-05")
+        p.add_bundle(1, [1, 2, 3])
+        result, valid = p.audit()
+        self.assertTrue(valid)
+        rows = {b["id"]: b for b in result["blocked"]}
+        self.assertEqual(rows["ISSUE-0002"]["days"], 21)
+        self.assertTrue(rows["ISSUE-0002"]["needs_decision"])
+        self.assertFalse(rows["ISSUE-0001"]["needs_decision"])
+        self.assertFalse(rows["ISSUE-0003"]["needs_decision"])
+        self.assertEqual(rows["ISSUE-0003"]["reason"], "unspecified")
+        self.assertEqual([q["id"] for q in result["acceptance_queue"]], ["ISSUE-0001"])
+
+    def test_v1_project_has_no_legacy_warnings(self):
+        p = self.project
+        p.add_issue(1)
+        p.add_bundle(1, [1])
+        result, _ = p.audit()
+        self.assertEqual(result["warnings"], [])
+        self.assertEqual(result["rules_version"], "1")
+
+
+class LegacyWarningTest(unittest.TestCase):
+    def test_legacy_formats_are_warnings_not_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Project(Path(tmp), doc="docs", agents=False, governance=False)
+            p.add_issue(1, status="done")
+            p.add_bundle(1, [1])
+            (p.issues / "implementable_issue_bundles_2026-01-01.md").write_text("# old\n", encoding="utf-8")
+            (p.issues.parent / "changelogs").mkdir()
+            (p.issues.parent / "changelogs" / "CHANGELOG.md").write_text("# old\n", encoding="utf-8")
+            (p.issues / "ISSUE-0001.md").write_text(issue(1, status="done") + "\n[gone](missing.md)\n", encoding="utf-8")
+            (p.issues / "MASTER-IMPLEMENTATION.md").write_text("x" * 10001, encoding="utf-8")
+            result, valid = p.audit()
+            self.assertTrue(valid, result["errors"])
+            text = "\n".join(result["warnings"])
+            for expected in ("pre-v1", "docs/ is used", "AGENTS.md is missing", "changelogs/CHANGELOG.md",
+                             "implementable_issue_bundles_2026-01-01.md", "10001 characters", "broken relative link"):
+                self.assertIn(expected, text)
+            self.assertEqual(result["broken_links"], ["ISSUE-0001.md: missing.md"])
+
+
+class MasterGenerationTest(unittest.TestCase):
+    def run_cli(self, root, *args):
+        result = subprocess.run(
+            [sys.executable, "-B", str(AUDIT), "--repo", str(root), "--today", "2026-11-10", *args],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        return result.returncode, json.loads(result.stdout)
+
+    def test_update_master_is_idempotent_and_refuses_on_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Project(Path(tmp))
+            p.add_issue(1, status="done")
+            p.add_issue(2, status="blocked", extra="blocked_reason: user_acceptance\n")
+            p.add_bundle(1, [1, 2])
+            code, report = self.run_cli(tmp, "--update-master")
+            self.assertEqual(code, 0, report["errors"])
+            self.assertTrue(report["master_updated"])
+            master = (p.issues / "MASTER-IMPLEMENTATION.md").read_text(encoding="utf-8")
+            self.assertIn("- 適用版: v1", master)
+            self.assertIn("- ISSUE-0002 Synthetic 2", master)
+            self.assertFalse(self.run_cli(tmp, "--update-master")[1]["master_updated"])
+            p.add_issue(3)  # belongs to no Bundle -> audit error
+            code, report = self.run_cli(tmp, "--update-master")
+            self.assertEqual(code, 2)
+            self.assertFalse(report["master_updated"])
+            self.assertEqual((p.issues / "MASTER-IMPLEMENTATION.md").read_text(encoding="utf-8"), master)
+
+    def test_missing_markers_is_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Project(Path(tmp))
+            p.add_issue(1)
+            p.add_bundle(1, [1])
+            (p.issues / "MASTER-IMPLEMENTATION.md").write_text("# no markers\n", encoding="utf-8")
+            code, report = self.run_cli(tmp, "--update-master")
+            self.assertEqual(code, 2)
+            self.assertIn("markers not found", "\n".join(report["errors"]))
+
+
+class RunThroughTest(unittest.TestCase):
+    """Script side of one v1 Bundle: init -> start -> finish -> regenerate -> commit."""
+
+    def git(self, root, *args):
+        return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout
+
+    def test_one_bundle_cycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.git(root, "init", "-q", "-b", "main")
+            self.git(root, "config", "user.name", "Synthetic")
+            self.git(root, "config", "user.email", "synthetic@example.com")
+            (root / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
+            issues = root / "documents" / "issues"
+            issues.mkdir(parents=True)
+            (issues / "ISSUE-0001.md").write_text(issue(1), encoding="utf-8")
+            subprocess.run([sys.executable, "-B", str(INIT), "--project-root", tmp, "--project-name", "Synthetic", "--apply"],
+                           check=True, capture_output=True)
+            governance = json.loads((issues / "governance.json").read_text(encoding="utf-8"))
+            self.assertEqual(governance["rules_version"], "1")
+            self.assertEqual(governance["default_branch"], "main")
+            audit = [sys.executable, "-B", str(AUDIT), "--repo", tmp, "--today", "2026-11-10"]
+            subprocess.run(audit + ["--update-master"], check=True, capture_output=True)
+            self.git(root, "add", "-A")
+            self.git(root, "commit", "-q", "-m", "init governance")
+
+            ready = json.loads(subprocess.run(audit + ["--bundle", "BUNDLE-01"], check=True, capture_output=True,
+                                              text=True, encoding="utf-8").stdout)
+            self.assertEqual(ready["bundle"]["next_ready"], "ISSUE-0001")
+            self.assertEqual(ready["warnings"], [])
+
+            (issues / "ISSUE-0001.md").write_text(issue(1, status="done") + "\n## Notes\n\n- 2026-11-10: done\n", encoding="utf-8")
+            (issues / "history").mkdir()
+            (issues / "history" / "2026-11.md").write_text("# 2026-11\n\n## BUNDLE-01\n\n- ISSUE-0001 done\n", encoding="utf-8")
+            done = json.loads(subprocess.run(audit + ["--bundle", "BUNDLE-01", "--update-master"], check=True,
+                                             capture_output=True, text=True, encoding="utf-8").stdout)
+            self.assertTrue(done["bundle"]["complete"])
+            self.assertTrue(done["master_updated"])
+            master = (issues / "MASTER-IMPLEMENTATION.md").read_text(encoding="utf-8")
+            self.assertLess(len(master), 10000)
+            self.assertIn("完了 1", master)
+            self.git(root, "add", "-A")
+            self.git(root, "commit", "-q", "-m", "BUNDLE-01: synthetic\n\nIssues: ISSUE-0001\nAgent: test")
+            self.assertEqual(self.git(root, "status", "--short"), "")
+            self.assertIn("BUNDLE-01", self.git(root, "log", "-1", "--format=%s"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,12 +6,14 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 
-ISSUE_ID = re.compile(r"ISSUE-\d{4}")
+ISSUE_ID = re.compile(r"ISSUE-\d{4,}")
+RULES_VERSION = "1"
 
 
 @dataclass(frozen=True)
@@ -51,7 +53,7 @@ def read_issue(path: Path) -> IssueInfo | None:
     if closing < 0:
         return None
     metadata = text[3:closing]
-    issue_match = re.search(r"^id:\s*(ISSUE-\d{4})\s*$", metadata, re.MULTILINE)
+    issue_match = re.search(r"^id:\s*(ISSUE-\d{4,})\s*$", metadata, re.MULTILINE)
     if not issue_match:
         return None
     status_match = re.search(r"^status:\s*([^\s]+)", metadata, re.MULTILINE)
@@ -102,7 +104,9 @@ def readme_content() -> str:
 - `done`: 完了
 - `wont_do`: 実施しない
 
-Issue の要件・依存関係・Done Criteria を正本とし、Bundle は実装順序と引き継ぎを定義する。
+`blocked` には frontmatter の `blocked_reason` で理由を付ける（`user_acceptance`: 利用者の実機・実サイト確認待ち、`external`: 外部要因、`decision`: 判断待ち、`dependency`: 前提作業待ち）。
+
+Issue の要件・依存関係・Done Criteria を正本とし、Bundle は実装順序と引き継ぎを定義する。件数と一覧は Master の生成領域にあり、手で書かない。過去の記録は `history/YYYY-MM.md` に追記する。
 """
 
 
@@ -137,51 +141,74 @@ updated_at: YYYY-MM-DD
 
 
 def master_content(name: str, root_name: str, issues: list[IssueInfo], current: str | None) -> str:
-    current_label = current or "未登録（Issue作成後に Bundle を作成）"
-    issue_lines = []
-    for issue in issues:
-        dependencies = ", ".join(issue.dependencies) if issue.dependencies else "なし"
-        issue_lines.append(f"- `{issue.issue_id}`: status `{issue.status}`、depends_on `{dependencies}`")
-    inventory = "\n".join(issue_lines) if issue_lines else "- まだ Issue はありません。"
-    return f"""# {name} マスター実装指示書・統括
+    current_label = current or "未登録（Issue 作成後に Bundle を作成する）"
+    return f"""# {name} マスター実装指示書
 
-## 目的
+この文書は現在位置・共通規則・状況（自動生成）だけを置き、1万字以内に保つ。過去の経緯は `{root_name}/issues/history/YYYY-MM.md` に追記する。
 
-この文書は、ローカル Issue を Bundle 単位で安全に実装するための統括ルールを定義する。
+## 現在位置
+
+- Current Bundle: `未選択`
+- Current Issue: `{current_label}`
+- 次の作業: ready な Bundle を選んで `execute-implementation-bundle` で実行する。
 
 ## ドキュメントルート
 
 - 採用ルート: `{root_name}`
-- Issue 管理: `{root_name}/issues/`
-- Bundle: `{root_name}/issues/bundles/`
+- Issue 管理: `{root_name}/issues/`（Bundle は `bundles/`、履歴は `history/`、設定は `governance.json`）
 - Changelog: `{root_name}/changelogs/`
 
 `documents/` が存在する場合は標準ルートとして優先し、ない場合だけ `docs/` を互換ルートとして使用する。両方を混在させず、既存文書を自動移行しない。
 
-## 現在位置
-
-- Current Issue: `{current_label}`
-
-### Issue inventory at initialization
-
-{inventory}
-
-## 正本と更新規則
+## 共通規則
 
 1. `ISSUE-*.md` を要件、依存関係、status、Done Criteria の正本とする。
 2. Bundle は Issue の実装順序、Entry Conditions、Exit Conditions、handoff を定義する。
-3. 着手時は対象 Issue だけを `in_progress` にし、検証結果を Notes に追記する。
-4. 既存の Master、Issue、Bundle、README、テンプレートを上書きしない。
-5. commit、push、公開は明示的に依頼された場合だけ行う。
+3. 着手時は対象 Issue だけを `in_progress` にし、検証結果を Notes に要点と証拠パスで追記する。
+4. Issue 本文・Notes・`issues/history/` は追記のみとする。Master の「現在位置」と生成領域は置き換えて更新し、経緯を Master に書かない。
+5. 1 Bundle の完了ごとに commit する。既定ブランチへの push と取り込みは、利用者の「取り込んでOK」の後だけ行う。
+6. 実装と自動回帰が終わり、利用者の実機・実サイト確認だけが残る Issue は `status: blocked`・`blocked_reason: user_acceptance` とし、Notes に確認手順と期待結果を書く。
+7. 件数と一覧は手で書かず、監査スクリプトの `--update-master` で生成する。
+
+## 状況（自動生成）
+
+<!-- bocchi:generated:start -->
+<!-- bocchi:generated:end -->
 
 ## 実行
 
-Bundle の監査、実装、検証、Issue Notes の更新は `execute-implementation-bundle` に委譲する。
+Bundle の監査、実装、検証、Issue Notes の更新、commit は `execute-implementation-bundle` が行う。
 """
+
+
+def governance_content(default_branch: str) -> str:
+    data = {
+        "rules_version": RULES_VERSION,
+        "default_branch": default_branch,
+        "regression": [],
+        "blocked_review_days": 14,
+        "master_char_limit": 10000,
+    }
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def detect_default_branch(project_root: Path) -> str:
+    for args in (["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], ["symbolic-ref", "--short", "HEAD"]):
+        try:
+            output = subprocess.run(
+                ["git", "-C", str(project_root), *args], capture_output=True, text=True, check=True
+            ).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            continue
+        if output:
+            return output.split("/", 1)[1] if output.startswith("origin/") else output
+    return "main"
 
 
 def initial_bundle_content(issue: IssueInfo) -> str:
     return f"""# BUNDLE-01 初期実装
+
+Risk: なし
 
 ## 目的
 
@@ -249,6 +276,7 @@ def build_plan(
     root_reason: str,
     name: str,
     current_issue: str | None,
+    default_branch: str = "main",
 ) -> tuple[dict[str, object], dict[Path, str], list[str]]:
     conflicts: list[str] = []
     warnings: list[str] = []
@@ -284,8 +312,9 @@ def build_plan(
         issue_directory / "README.md": readme_content(),
         issue_directory / "TEMPLATE.md": template_content(),
         issue_directory / "MASTER-IMPLEMENTATION.md": master_content(
-            name, str(selected_root), issues, current_issue
+            name, selected_root.name, issues, current_issue
         ),
+        issue_directory / "governance.json": governance_content(default_branch),
     }
     for path, content in generated.items():
         files[path] = content
@@ -343,6 +372,7 @@ def main() -> int:
     parser.add_argument("--project-root", type=Path, required=True, help="project or repository root")
     parser.add_argument("--project-name", help="name written to a new Master")
     parser.add_argument("--current-issue", help="existing Issue id such as ISSUE-0001")
+    parser.add_argument("--default-branch", help="default branch recorded in governance.json (default: detected, else main)")
     parser.add_argument("--apply", action="store_true", help="create missing paths after a conflict-free plan")
     parser.add_argument("--dry-run", action="store_true", help="show the plan without writing; this is the default")
     arguments = parser.parse_args()
@@ -365,6 +395,7 @@ def main() -> int:
         reason,
         project_name(arguments.project_name, project_root),
         arguments.current_issue,
+        arguments.default_branch or detect_default_branch(project_root),
     )
     conflicts.extend(root_conflicts)
     report["conflicts"] = conflicts

@@ -37,7 +37,8 @@ The helper may create only missing paths below the selected root:
 
 - `issues/README.md`
 - `issues/TEMPLATE.md`
-- `issues/MASTER-IMPLEMENTATION.md`
+- `issues/MASTER-IMPLEMENTATION.md` (rules v1 layout: current position, common rules, generated region)
+- `issues/governance.json` (rules version, default branch, regression commands, thresholds)
 - `issues/bundles/` and an initial Bundle only when at least one valid Issue exists and no Bundle file exists
 
 Existing README, template, Master, Issue, or Bundle files are compared with the proposed content. Identical files are reported as preserved; differing files are reported as conflicts and block `--apply`. The helper never silently merges or overwrites documents.
@@ -46,4 +47,9 @@ If no Issue exists, the helper creates the Master and shared templates but defer
 
 ## Verification and handoff
 
-After a dry-run, review the report and stop on any conflict. Run with `--apply` only when the plan is limited to expected missing paths. Then run the Bundle audit from `execute-implementation-bundle` against the project root. Use that skill to select and execute the next ready Bundle; do not implement the generated or existing Issues from this initializer.
+After a dry-run, review the report and stop on any conflict. Run with `--apply` only when the plan is limited to expected missing paths. Then:
+
+1. Fill `regression` in `governance.json` with the project's full regression commands (for example its test, typecheck and build commands). Ask the user only when the repository gives no clue.
+2. Run the Bundle audit from `execute-implementation-bundle` with `--update-master` to fill the Master generated region.
+
+Optional `--default-branch` sets the branch recorded in `governance.json`; otherwise the helper detects it from Git and falls back to `main`. Projects that already have governance documents are migrated by the migration tooling, not by this initializer. Use that skill to select and execute the next ready Bundle; do not implement the generated or existing Issues from this initializer.

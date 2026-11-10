@@ -1,0 +1,7 @@
+{
+  "rules_version": "1",
+  "default_branch": "main",
+  "regression": [],
+  "blocked_review_days": 14,
+  "master_char_limit": 10000
+}

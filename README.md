@@ -12,6 +12,8 @@
 | 4 | エージェント | Bundle を実装・検証・引き継ぐ | [execute-implementation-bundle](skills/execute-implementation-bundle/SKILL.md) |
 | 5 | エージェント | 変更履歴を書いて commit・push する | [repo-changelog-publish](skills/repo-changelog-publish/SKILL.md) |
 
+利用者の操作は「Bundle の実行を指示する」と「完了報告に『取り込んでOK』と答える」の2つだけ。ブランチ・commit・push・取り込みはスキルが行う（運用ルール v1）。
+
 管理文書がまだないプロジェクトは [implementation-governance-init](skills/implementation-governance-init/SKILL.md) で初期化する。規則の本文は [rules/](rules/README.md) にある。
 
 ## 構成
@@ -23,6 +25,7 @@
 | `scripts/sync_skills.py` | スキルをエージェントのスキル置き場へ同期する |
 | `scripts/check_public.py` | 個人環境・プロジェクト固有の情報が混入していないか検査する |
 | `tests/` | 合成データだけを使う試験 |
+| `skills/execute-implementation-bundle/scripts/audit_bundle.py` | 監査。件数・状態・blocked・確認キューを JSON で出し、`--update-master` で Master の生成領域を書く |
 | `VERSION`, `CHANGELOG.md` | 版番号（semver）と変更履歴 |
 
 ## 利用者ごとの設定

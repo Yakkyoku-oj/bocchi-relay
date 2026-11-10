@@ -27,6 +27,7 @@ class RepositoryTest(unittest.TestCase):
         documents = list(SKILLS.rglob("*.md")) + list((ROOT / "rules").rglob("*.md")) + [ROOT / "README.md"]
         for md in documents:
             text = re.sub(r"```.*?```", "", md.read_text(encoding="utf-8"), flags=re.DOTALL)
+            text = re.sub(r"`[^`\n]*`", "", text)
             for target in re.findall(r"\]\(([^)#]+)\)", text):
                 if "://" in target:
                     continue
@@ -36,6 +37,10 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual(
             (ROOT / "rules" / "issue-format.md").read_text(encoding="utf-8"),
             (SKILLS / "document-issue-manager" / "references" / "issue-format.md").read_text(encoding="utf-8"),
+        )
+        self.assertEqual(
+            (ROOT / "rules" / "git-workflow.md").read_text(encoding="utf-8"),
+            (SKILLS / "execute-implementation-bundle" / "references" / "git-workflow.md").read_text(encoding="utf-8"),
         )
         templates = ROOT / "rules" / "templates"
         self.assertEqual((templates / "README.md").read_text(encoding="utf-8"), initialize_governance.readme_content())

@@ -5,6 +5,12 @@ description: "Record requested repository work in a date-based changelog, commit
 
 # Repo Changelog Publish
 
+Use this skill for changes outside a Bundle and for explicit publication requests. In v1 projects (`<doc-root>/issues/governance.json` exists), a Bundle's changelog section and commit are made by `execute-implementation-bundle`; do not commit a Bundle's work from here.
+
+## Out-of-loop changes (v1)
+
+A change that belongs to no Bundle may be recorded with a changelog entry only when it fixes a defect within an existing Issue's acceptance scope and changes no contract, schema, or screen structure. Put it under a 「ループ外」 heading in the dated changelog, name the related Issue IDs, and include an Issue ID in the commit message (for example `fix(ISSUE-0101): ...`). Anything else needs an Issue and a Bundle: report that instead of committing. Never mix an out-of-loop change into a Bundle that is in progress.
+
 ## Mandatory repository preflight
 
 Do not inspect files, modify the changelog, commit, or push until Git repository validation succeeds.

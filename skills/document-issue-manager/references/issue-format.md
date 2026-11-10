@@ -8,6 +8,7 @@ id: ISSUE-0001
 status: open
 priority: A
 area: operations
+depends_on: []
 source:
   - documents/planning/example-plan.md
 created_at: 2026-06-03
@@ -38,6 +39,17 @@ Status values:
 - `blocked`
 - `done`
 - `wont_do`
+
+`blocked` には `blocked_reason` を付ける。
+
+| blocked_reason | 意味 | 監査・Master での扱い |
+|---|---|---|
+| `user_acceptance` | 実装と自動回帰は完了し、利用者の実機・実サイト確認だけが残る | 「利用者の確認キュー」に並ぶ。Notes に確認手順と期待結果を必ず書く |
+| `external` | 外部サービス・資格情報・環境など外部要因で止まっている | blocked 一覧。期限を超えると継続／wont_do の判断対象 |
+| `decision` | 製品・設計の判断待ち | 同上 |
+| `dependency` | 前提作業（`depends_on` 以外を含む）待ち | 同上 |
+
+`depends_on` は Issue ID の一覧（`[ISSUE-0001, ISSUE-0002]` またはブロック形式）。循環は監査エラーになる。`updated_at` は status を変えたときに更新する（blocked の経過日数の起点になる）。
 
 Priority values:
 

@@ -1,5 +1,19 @@
 # 変更履歴
 
+## 1.0.0 - 2026-11-10
+
+運用ルール v1。導入先プロジェクトでは `<doc-root>/issues/governance.json` の `rules_version: "1"` で有効になる。`governance.json` のないプロジェクト（pre-v1）では、スキルは従来どおり commit せずに動く。
+
+- Master を「現在位置・共通規則・状況（自動生成）」に限定し、1万字以内に保つ。経緯は `issues/history/YYYY-MM.md` に追記する。件数・未完了 Bundle・blocked 一覧・利用者の確認キュー・適用版は監査スクリプトの `--update-master` が生成領域に書く。
+- 読込範囲: Bundle 実行の開始時は Master の現在位置と共通規則、Bundle、所属 Issue、リンク先の該当節だけを読み、状態は監査 JSON で確認する。
+- Git 操作をスキルが行う: Bundle 完了時に全体回帰を実行して commit し、「取り込んでOK」の後に push する。クラウドで動くエージェントだけ `bundle/<番号>-<slug>` ブランチと PR を使う（`rules/git-workflow.md`）。
+- プロジェクト設定 `governance.json`（適用版、既定ブランチ、全体回帰コマンド、blocked 棚卸しの日数 14、Master の文字数上限）。
+- 独立照合はリスク区分（`Risk:` 行）のある Bundle だけ、実装と別のモデルで差分と証拠に限って行う。
+- `blocked_reason`（`user_acceptance`／`external`／`decision`／`dependency`）。利用者の確認待ちを確認キューとして分け、それ以外の blocked は 14 日を超えると継続／wont_do の判断を求める。
+- 監査: Bundle ID の3桁以上対応、依存の循環検出、ブロック形式の `depends_on`、リンク検査、旧形式（docs ルート、AGENTS.md なし、まとめ形式の Bundle 文書、一枚物の CHANGELOG.md、Master の文字数）の警告。Windows でリダイレクトしても JSON を UTF-8 で出す。
+- ループ外の小修正の記録範囲（`rules/out-of-loop.md`）。
+- `implementation-governance-init` が v1 の Master と `governance.json` を作る。Master に絶対パスを書かない。
+
 ## 0.1.0 - 2026-11-10
 
 既存の運用中スキルを独立リポジトリへ移した最初の版。スキルの動作（監査・初期化・候補抽出の結果）は移行前と同じ。

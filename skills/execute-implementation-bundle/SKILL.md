@@ -1,11 +1,11 @@
 ---
 name: execute-implementation-bundle
-description: "Execute or continue a requested local implementation Bundle governed by MASTER-IMPLEMENTATION.md, or audit its status read-only. Excludes ordinary unbundled coding tasks."
+description: "Execute or continue a requested local implementation Bundle governed by MASTER-IMPLEMENTATION.md, including its commit and, after the user's approval, its integration; or audit its status read-only. Excludes ordinary unbundled coding tasks."
 ---
 
 # Execute Implementation Bundle
 
-Implement one repository bundle as an umbrella objective while preserving each Issue as the status and acceptance source of truth.
+Implement one repository bundle as an umbrella objective while preserving each Issue as the status and acceptance source of truth. The user only names the Bundle and later answers 「取り込んでOK」; every Git step in between belongs to this skill.
 
 ## Resolve the document root
 
@@ -18,46 +18,60 @@ Resolve the repository document root once at the start of every run:
 
 Do not mix files from both roots, and never move, delete, copy, or overwrite legacy `docs/` files. Use `<doc-root>` below for the selected root and include the selected path in reports and handoffs.
 
-## Locate and load governance
+## Rules version
 
-1. Find the repository root from the current working directory.
-2. Read repository `AGENTS.md` and the required orientation documents in its prescribed order.
-3. Require `<doc-root>/issues/MASTER-IMPLEMENTATION.md`. If it is missing, stop and explain that this skill needs a bundle-governed repository.
-4. Read the selected bundle under `<doc-root>/issues/bundles/` completely.
-5. Read every Issue listed in the bundle before changing code. Read linked planning sections and accepted ADRs as each Issue becomes active.
-6. Treat planning/ADR as product-policy sources, Issue files as requirement/status sources, and bundle files as sequencing/handoff guidance.
+Read `<doc-root>/issues/governance.json`. When it exists and `rules_version` is `1`, follow this whole skill (v1). When it is missing, the project is pre-v1: execute Issues as below, but do not commit, push, or rewrite the Master layout; leave the worktree uncommitted unless the user explicitly asks for Git publication, and mention in the report that the project can be migrated to v1. Never create `governance.json` from this skill.
 
-Run the deterministic audit before selection or implementation:
+## Run the audit first
 
 ```sh
 python <skill-dir>/scripts/audit_bundle.py --repo <repository-root> --bundle BUNDLE-02
 ```
 
-Use the available Python runtime. Omit `--bundle` only for a repository-wide membership audit.
+The JSON report is the source for status, counts, readiness, blocked items, the user's acceptance queue, rules version, and warnings. Do not count or list Issues by reading documents. Errors stop the affected path; warnings (legacy formats, Master size, broken links) are reported, not fixed, unless the Bundle is about them. Omit `--bundle` for a repository-wide audit.
+
+## Read only what the Bundle needs
+
+1. Read repository `AGENTS.md` (or `CLAUDE.md`) and its required orientation documents.
+2. Read only the 「現在位置」 and 「共通規則」 sections of `<doc-root>/issues/MASTER-IMPLEMENTATION.md`; the generated region is the audit report you already have.
+3. Read the selected Bundle completely, then every member Issue before changing code.
+4. Read linked planning sections and accepted ADRs as each Issue becomes active, and only the linked section, not the whole document.
+5. Do not read `issues/README.md` lists, evidence logs such as `verification.md`, `issues/history/`, or changelogs unless a specific question requires it.
+
+Treat planning/ADR as product-policy sources, Issue files as requirement/status sources, and Bundle files as sequencing/handoff guidance.
 
 ## Select the bundle
 
 - Use the bundle explicitly named by the user.
 - Otherwise continue a bundle containing an `in_progress` Issue.
-- Otherwise use the current/next bundle named by the master instruction, after confirming it has a ready Issue.
-- If that pointer is stale, select the earliest incomplete bundle allowed by the master dependency structure and individual `depends_on` values.
+- Otherwise use the Master's current Bundle, or the audit's `next_ready_bundle`.
 - A deferred technical-probe bundle may remain open only when the master explicitly permits it and no active consumer depends on it.
 - Never infer bundle completion from its document. Derive it from the statuses of all member Issues.
+- One Bundle at a time per project: do not start another Bundle while one is in progress.
 
-Report the chosen bundle, ready Issue, unmet dependencies, and intended verification before editing.
+Report the chosen bundle, ready Issue, unmet dependencies, risk categories, and intended verification before editing.
+
+## Start the Bundle (v1)
+
+Git steps follow [git workflow](references/git-workflow.md).
+
+1. Confirm the current branch. Local agents work directly on `default_branch`; agents that cannot reach the user's machine create `bundle/<number>-<slug>` from the latest default branch.
+2. Inspect `git status`. Record unrelated pre-existing changes and never stage, revert, or overwrite them. If the Bundle must touch a file that already has unrelated changes, stop and report.
+3. Update the Master 「現在位置」 (replace, do not append) to the selected Bundle and Issue.
 
 ## Execute Issue by Issue
 
 For each member Issue in dependency order:
 
 1. Confirm every `depends_on` Issue is `done`. Do not bypass a dependency because another Issue in the bundle looks easy.
-2. Change only the active Issue to `in_progress`.
+2. Change only the active Issue to `in_progress` and update `updated_at`.
 3. Inspect the relevant code, migrations, contracts, tests, and current worktree. Preserve unrelated user changes.
 4. Implement the Issue scope without expanding product boundaries or hardcoding project-specific data.
-5. Verify in proportion to risk. Start with focused tests, then run the bundle's affected backend/frontend/build/E2E checks.
+5. Verify in proportion to risk. Start with focused tests, then the bundle's affected checks.
 6. Check every Task and Done Criterion against evidence. Mark only satisfied checkboxes.
-7. Set the Issue to `done` only when all required work is complete. Append dated Notes with behavior, changed areas, commands/results, and residual risks.
-8. Re-run the audit and continue to the next ready member Issue.
+7. Set the Issue to `done` only when all required work is complete. When implementation and automated checks are complete and only the user's hands-on confirmation on real hardware, a real site, or real assets remains, set `status: blocked` with `blocked_reason: user_acceptance` and write the exact confirmation steps and expected results in Notes. For other blockers set `blocked_reason` to `external`, `decision`, or `dependency`. Update `updated_at` on every status change.
+8. Append dated Notes with the essentials only: behavior, changed areas, commands/results, evidence paths, residual risks. Do not repeat them in the Bundle, Master, or README.
+9. Re-run the audit and continue to the next ready member Issue.
 
 Do not batch-change all member statuses. If an Issue is blocked by a product decision, new authority, unsafe operation, or failed prerequisite, stop the dependent path and report the exact blocker.
 
@@ -68,7 +82,7 @@ Do not batch-change all member statuses. If an Issue is blocked by a product dec
 - Apply schema and API contract changes before their consumers; include migration upgrade/downgrade coverage where relevant.
 - Avoid concurrent writers to the same schema, API contract, Issue, or screen.
 - Do not create extra Issues merely to record incidental findings. Report candidates unless the user asks to maintain the backlog.
-- Do not commit, push, publish, purge, or perform external writes unless explicitly requested.
+- Git: only the steps in this skill. No other pushes, publication, purge, or external writes unless explicitly requested.
 - Delegate only under the established-subtask policy below; preserve all repository and runtime restrictions.
 
 ## Delegate established subtasks by role
@@ -98,14 +112,37 @@ Roles are fixed by this skill; models are not. Read the user's configuration out
 
 Use this policy on future qualifying work after the normal governance audit; no Issue renumbering, status reset, document migration, or bulk owner replacement is needed. Honor repository-specific model assignments and existing single-writer schedules unless the user explicitly supersedes them. Treat historical model mentions as history, not automatic current authorization. Audit errors, blocked dependencies, authentication requirements, and external-write gates remain blockers on the affected path; delegation cannot bypass them.
 
-## Close the bundle
+## Independent review (risk Bundles only)
 
-When all member Issues are `done`:
+Skip this section unless the audit's `bundle.risk` is non-empty (`data-migration`, `storage`, `recovery`, `permission`). Then, after all member Issues are finished and before the commit:
 
-1. Run the bundle Exit Conditions and the relevant repository-wide regression checks.
-2. Confirm the audit reports the selected document root, complete membership, no duplicate/missing Issue, and no unmet dependency.
-3. Update the master's current/next pointer only if it is now stale; do not rewrite the dependency graph or bundle scope without a product-plan change.
-4. Record a concise handoff: completed Issues, migrations/contracts, verification, unresolved risks, and the next bundle's Entry Conditions.
-5. Leave the worktree uncommitted unless the user explicitly requested Git publication.
+1. Dispatch an **independent-reviewer** subagent using `roles.independent_reviewer.models`; it must not be the model that implemented the Bundle, and it gets no implementation history.
+2. Give it only the Bundle's Exit Conditions, the member Issues' Done Criteria, the Bundle's `git diff`, and the evidence paths cited in Notes. Do not let it read the whole repository.
+3. It returns a list of mismatches (criterion, what the diff or evidence shows, why it does not satisfy the criterion). It does not edit files.
+4. The parent resolves each mismatch or records it as a residual risk, and records the review (model, mismatches, resolution) in the relevant Issue Notes.
+
+If no listed reviewer model is available, record that the review was not performed and why, and list it in the completion report.
+
+## Close the bundle (v1)
+
+When every member Issue is `done` (or `blocked` with `user_acceptance`):
+
+1. Run every command in `governance.json` `regression`. Record each command and its result in the last Issue's Notes. If `regression` is empty or a command cannot run here, run the relevant checks instead and record why and which scope was not covered. A failing regression stops the close.
+2. Run the independent review if the Bundle has risk categories.
+3. Append the handoff to `<doc-root>/issues/history/YYYY-MM.md` (create it if missing): completed Issues, migrations/contracts, verification, residual risks, the next Bundle's Entry Conditions. Keep it short.
+4. Add a `## BUNDLE-NN ...` section to `<doc-root>/changelogs/YYYY-MM-DD.md` (Japanese, user-visible outcome).
+5. Update the Master 「現在位置」 (replace) and run the audit with `--update-master`. The audit must report no errors.
+6. Stage only the Bundle's files and commit with the message format in the git workflow reference (`BUNDLE-NN: ...`, `Issues:`, `Agent:` trailer). Do not push the default branch.
+7. Report: completed Issues, verification results, review result, the audit's `blocked` list with elapsed days (ask 継続／wont_do for items with `needs_decision`), the `acceptance_queue` with each Issue's confirmation steps, and the question 「取り込んでOK？」.
+
+## Integrate after 「取り込んでOK」 (v1)
+
+- Default-branch flow: push `default_branch`.
+- Branch flow: rebase onto the latest default branch, fast-forward merge, push, delete the local and remote `bundle/*` branch, then rerun the audit with `--update-master` and commit any generated-region change.
+- If push or rebase fails (conflict, credentials, rejection), stop and report; never force-push.
+
+## Pre-v1 close
+
+Run the Exit Conditions and relevant repository-wide regression checks, confirm the audit has no errors, update the Master current/next pointer only if stale, record a concise handoff, and leave the worktree uncommitted unless the user explicitly requested Git publication.
 
 If the user asks only for bundle status or planning, perform read-only audit and reporting; do not implement.
