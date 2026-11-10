@@ -1,0 +1,13 @@
+# Generated output never belongs in this repository (patches, diffs, logs, reports).
+/out/
+/.bocchi/
+*.patch
+*.diff
+*.log
+# User-specific configuration lives outside the repository; ignore stray copies.
+/config.json
+/config.toml
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/

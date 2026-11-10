@@ -1,0 +1,21 @@
+{
+  "_comment": "Copy to ~/.config/bocchi-for-loop/config.json (or point BOCCHI_CONFIG at it). Never commit the real file.",
+  "sync": {
+    "targets": ["codex"],
+    "codex_skills_dir": "~/.codex/skills",
+    "claude_skills_dir": "~/.claude/skills",
+    "backup_dir": "~/.config/bocchi-for-loop/backups"
+  },
+  "roles": {
+    "implementation_helper": {
+      "models": ["first-choice-model", "fallback-model"],
+      "reasoning_effort": "high"
+    },
+    "independent_reviewer": {
+      "models": ["model-different-from-the-implementer"]
+    }
+  },
+  "public_check": {
+    "forbidden": ["your-project-name", "your-user-name"]
+  }
+}

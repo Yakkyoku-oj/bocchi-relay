@@ -1,0 +1,4 @@
+interface:
+  display_name: "Execute Implementation Bundle"
+  short_description: "Execute issue bundles from master instructions"
+  default_prompt: "Use $execute-implementation-bundle to select and execute the next ready implementation bundle."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Implementation Governance Init"
+  short_description: "Safely initialize Issue and Bundle governance"
+  default_prompt: "Use $implementation-governance-init to dry-run and safely initialize the project's implementation governance."

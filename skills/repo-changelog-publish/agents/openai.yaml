@@ -1,0 +1,4 @@
+interface:
+  display_name: "Repo Changelog Publish"
+  short_description: "Update changelog, commit, and push"
+  default_prompt: "Use $repo-changelog-publish to update the resolved document root changelogs/YYYY-MM-DD.md, commit only relevant changes, and push the current branch."

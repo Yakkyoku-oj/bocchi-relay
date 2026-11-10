@@ -1,0 +1,4 @@
+interface:
+  display_name: "Document Issue Manager"
+  short_description: "Turn project documents into local issue files."
+  default_prompt: "Use $document-issue-manager to create or update local Issues under the resolved document root."

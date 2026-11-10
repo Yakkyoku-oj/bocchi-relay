@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""Plan or safely create a minimal local implementation-governance structure."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+
+ISSUE_ID = re.compile(r"ISSUE-\d{4}")
+
+
+@dataclass(frozen=True)
+class IssueInfo:
+    issue_id: str
+    status: str
+    dependencies: tuple[str, ...]
+    path: Path
+
+
+def resolve_document_root(project_root: Path) -> tuple[Path | None, str, list[str]]:
+    """Choose one root and report malformed root candidates as conflicts."""
+    standard = project_root / "documents"
+    legacy = project_root / "docs"
+    conflicts: list[str] = []
+
+    if standard.exists():
+        if not standard.is_dir():
+            conflicts.append(f"standard document root is not a directory: {standard}")
+            return None, "documents is present but unusable", conflicts
+        return standard, "documents selected as the standard root", conflicts
+
+    if legacy.exists():
+        if not legacy.is_dir():
+            conflicts.append(f"legacy document root is not a directory: {legacy}")
+            return None, "docs is present but unusable", conflicts
+        return legacy, "docs selected as the legacy compatibility root", conflicts
+
+    return standard, "neither root exists; documents will be created", conflicts
+
+
+def read_issue(path: Path) -> IssueInfo | None:
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---"):
+        return None
+    closing = text.find("\n---", 3)
+    if closing < 0:
+        return None
+    metadata = text[3:closing]
+    issue_match = re.search(r"^id:\s*(ISSUE-\d{4})\s*$", metadata, re.MULTILINE)
+    if not issue_match:
+        return None
+    status_match = re.search(r"^status:\s*([^\s]+)", metadata, re.MULTILINE)
+    depends_match = re.search(
+        r"^depends_on:\s*(.*?)(?=^[A-Za-z_][A-Za-z0-9_-]*:|\Z)",
+        metadata,
+        re.MULTILINE | re.DOTALL,
+    )
+    dependencies = tuple(ISSUE_ID.findall(depends_match.group(1))) if depends_match else ()
+    return IssueInfo(
+        issue_id=issue_match.group(1),
+        status=status_match.group(1) if status_match else "",
+        dependencies=dependencies,
+        path=path,
+    )
+
+
+def load_issues(issue_directory: Path, conflicts: list[str]) -> list[IssueInfo]:
+    issues: list[IssueInfo] = []
+    for path in sorted(issue_directory.glob("ISSUE-*.md")):
+        try:
+            issue = read_issue(path)
+        except OSError as error:
+            conflicts.append(f"cannot read existing Issue {path}: {error}")
+            continue
+        if issue is None:
+            conflicts.append(f"cannot parse existing Issue without changing it: {path}")
+            continue
+        issues.append(issue)
+    return issues
+
+
+def project_name(value: str | None, project_root: Path) -> str:
+    name = (value or project_root.name or "Project").replace("\r", " ").replace("\n", " ").strip()
+    return name or "Project"
+
+
+def readme_content() -> str:
+    return """# ローカル Issue 管理
+
+このディレクトリは、GitHub Issues を使用しない実装タスクを Markdown で管理する。
+
+## ステータス
+
+- `open`: 未着手
+- `in_progress`: 実装中
+- `blocked`: 前提条件または意思決定待ち
+- `done`: 完了
+- `wont_do`: 実施しない
+
+Issue の要件・依存関係・Done Criteria を正本とし、Bundle は実装順序と引き継ぎを定義する。
+"""
+
+
+def template_content() -> str:
+    return """---
+id: ISSUE-0001
+status: open
+priority: B
+area: operations
+source:
+  - <source-document>
+created_at: YYYY-MM-DD
+updated_at: YYYY-MM-DD
+---
+
+# タイトル
+
+## Background
+
+## Scope
+
+## Tasks
+
+- [ ] 実装タスク
+
+## Done Criteria
+
+- [ ] 完了条件
+
+## Notes
+"""
+
+
+def master_content(name: str, root_name: str, issues: list[IssueInfo], current: str | None) -> str:
+    current_label = current or "未登録（Issue作成後に Bundle を作成）"
+    issue_lines = []
+    for issue in issues:
+        dependencies = ", ".join(issue.dependencies) if issue.dependencies else "なし"
+        issue_lines.append(f"- `{issue.issue_id}`: status `{issue.status}`、depends_on `{dependencies}`")
+    inventory = "\n".join(issue_lines) if issue_lines else "- まだ Issue はありません。"
+    return f"""# {name} マスター実装指示書・統括
+
+## 目的
+
+この文書は、ローカル Issue を Bundle 単位で安全に実装するための統括ルールを定義する。
+
+## ドキュメントルート
+
+- 採用ルート: `{root_name}`
+- Issue 管理: `{root_name}/issues/`
+- Bundle: `{root_name}/issues/bundles/`
+- Changelog: `{root_name}/changelogs/`
+
+`documents/` が存在する場合は標準ルートとして優先し、ない場合だけ `docs/` を互換ルートとして使用する。両方を混在させず、既存文書を自動移行しない。
+
+## 現在位置
+
+- Current Issue: `{current_label}`
+
+### Issue inventory at initialization
+
+{inventory}
+
+## 正本と更新規則
+
+1. `ISSUE-*.md` を要件、依存関係、status、Done Criteria の正本とする。
+2. Bundle は Issue の実装順序、Entry Conditions、Exit Conditions、handoff を定義する。
+3. 着手時は対象 Issue だけを `in_progress` にし、検証結果を Notes に追記する。
+4. 既存の Master、Issue、Bundle、README、テンプレートを上書きしない。
+5. commit、push、公開は明示的に依頼された場合だけ行う。
+
+## 実行
+
+Bundle の監査、実装、検証、Issue Notes の更新は `execute-implementation-bundle` に委譲する。
+"""
+
+
+def initial_bundle_content(issue: IssueInfo) -> str:
+    return f"""# BUNDLE-01 初期実装
+
+## 目的
+
+初期化時点で登録済みの Issue を、実装ガバナンスに従って開始できる状態にする。
+
+## Issues
+
+1. [{issue.issue_id}](../{issue.path.name}) 初期実装対象
+
+## Entry Conditions
+
+- `MASTER-IMPLEMENTATION.md` が存在する。
+- `{issue.issue_id}` の依存 Issue がある場合、それらが `done` である。
+
+## Exit Conditions
+
+- `{issue.issue_id}` の Tasks と Done Criteria が証拠付きで満たされている。
+- 検証結果と残存リスクが Issue Notes に記録されている。
+
+## Handoff
+
+完了後は Master の Current Issue と次の Bundle 選択を更新する。
+"""
+
+
+def add_directory_plan(path: Path, plan: list[dict[str, str]], conflicts: list[str]) -> None:
+    if path.exists() and not path.is_dir():
+        conflicts.append(f"required directory is not a directory: {path}")
+        plan.append({"path": str(path), "action": "conflict"})
+    elif path.exists():
+        plan.append({"path": str(path), "action": "preserve"})
+    else:
+        plan.append({"path": str(path), "action": "create"})
+
+
+def add_file_plan(
+    path: Path,
+    content: str,
+    plan: list[dict[str, str]],
+    conflicts: list[str],
+) -> None:
+    if not path.exists():
+        plan.append({"path": str(path), "action": "create"})
+        return
+    if not path.is_file():
+        conflicts.append(f"required file is not a regular file: {path}")
+        plan.append({"path": str(path), "action": "conflict"})
+        return
+    try:
+        existing = path.read_text(encoding="utf-8")
+    except OSError as error:
+        conflicts.append(f"cannot read existing file: {path}: {error}")
+        plan.append({"path": str(path), "action": "conflict"})
+        return
+    if existing == content:
+        plan.append({"path": str(path), "action": "preserve"})
+    else:
+        conflicts.append(f"existing file differs; refusing to overwrite: {path}")
+        plan.append({"path": str(path), "action": "conflict"})
+
+
+def build_plan(
+    project_root: Path,
+    selected_root: Path,
+    root_reason: str,
+    name: str,
+    current_issue: str | None,
+) -> tuple[dict[str, object], dict[Path, str], list[str]]:
+    conflicts: list[str] = []
+    warnings: list[str] = []
+    plan: list[dict[str, str]] = []
+    files: dict[Path, str] = {}
+
+    if selected_root.exists() and not selected_root.is_dir():
+        conflicts.append(f"selected document root is not a directory: {selected_root}")
+    elif not selected_root.exists():
+        plan.append({"path": str(selected_root), "action": "create"})
+    else:
+        plan.append({"path": str(selected_root), "action": "preserve"})
+
+    issue_directory = selected_root / "issues"
+    bundle_directory = issue_directory / "bundles"
+    add_directory_plan(issue_directory, plan, conflicts)
+    add_directory_plan(bundle_directory, plan, conflicts)
+
+    issues = load_issues(issue_directory, conflicts) if issue_directory.is_dir() else []
+    issue_by_id = {issue.issue_id: issue for issue in issues}
+    if current_issue is not None:
+        if not ISSUE_ID.fullmatch(current_issue):
+            conflicts.append(f"invalid current Issue id: {current_issue}")
+        elif current_issue not in issue_by_id:
+            conflicts.append(f"current Issue does not exist: {current_issue}")
+    else:
+        current_issue = next(
+            (issue.issue_id for issue in issues if issue.status == "in_progress"),
+            next((issue.issue_id for issue in issues if issue.status == "open"), None),
+        )
+
+    generated = {
+        issue_directory / "README.md": readme_content(),
+        issue_directory / "TEMPLATE.md": template_content(),
+        issue_directory / "MASTER-IMPLEMENTATION.md": master_content(
+            name, str(selected_root), issues, current_issue
+        ),
+    }
+    for path, content in generated.items():
+        files[path] = content
+        add_file_plan(path, content, plan, conflicts)
+
+    existing_bundles = sorted(bundle_directory.glob("BUNDLE-*.md")) if bundle_directory.is_dir() else []
+    if existing_bundles:
+        warnings.append(f"existing Bundle detected; no initial Bundle created: {existing_bundles[0]}")
+        initial_bundle = "preserved-existing"
+    elif issues:
+        selected_issue = issue_by_id.get(current_issue or "") or issues[0]
+        initial_path = bundle_directory / "BUNDLE-01-initialization.md"
+        initial_content = initial_bundle_content(selected_issue)
+        files[initial_path] = initial_content
+        add_file_plan(initial_path, initial_content, plan, conflicts)
+        initial_bundle = str(initial_path)
+    else:
+        warnings.append("no valid Issue exists; initial Bundle creation deferred")
+        initial_bundle = "deferred-until-issue-exists"
+
+    report: dict[str, object] = {
+        "project_root": str(project_root),
+        "document_root": str(selected_root),
+        "document_root_reason": root_reason,
+        "project_name": name,
+        "current_issue": current_issue,
+        "initial_bundle": initial_bundle,
+        "plan": plan,
+        "created": [],
+        "conflicts": conflicts,
+        "warnings": warnings,
+    }
+    return report, files, conflicts
+
+
+def apply_files(files: dict[Path, str], plan: list[dict[str, str]]) -> list[str]:
+    created: list[str] = []
+    for item in plan:
+        if item["action"] != "create":
+            continue
+        path = Path(item["path"])
+        if path.suffix:
+            content = files[path]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8", newline="") as handle:
+                handle.write(content)
+        else:
+            path.mkdir(parents=True, exist_ok=True)
+        created.append(str(path))
+    return created
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project-root", type=Path, required=True, help="project or repository root")
+    parser.add_argument("--project-name", help="name written to a new Master")
+    parser.add_argument("--current-issue", help="existing Issue id such as ISSUE-0001")
+    parser.add_argument("--apply", action="store_true", help="create missing paths after a conflict-free plan")
+    parser.add_argument("--dry-run", action="store_true", help="show the plan without writing; this is the default")
+    arguments = parser.parse_args()
+    if arguments.apply and arguments.dry_run:
+        parser.error("--apply and --dry-run cannot be used together")
+
+    project_root = arguments.project_root.resolve()
+    if not project_root.is_dir():
+        print(json.dumps({"errors": [f"project root is not a directory: {project_root}"]}, ensure_ascii=False, indent=2))
+        return 2
+
+    selected_root, reason, root_conflicts = resolve_document_root(project_root)
+    if selected_root is None:
+        print(json.dumps({"project_root": str(project_root), "conflicts": root_conflicts}, ensure_ascii=False, indent=2))
+        return 2
+
+    report, files, conflicts = build_plan(
+        project_root,
+        selected_root,
+        reason,
+        project_name(arguments.project_name, project_root),
+        arguments.current_issue,
+    )
+    conflicts.extend(root_conflicts)
+    report["conflicts"] = conflicts
+
+    if conflicts:
+        report["status"] = "blocked-by-conflict"
+    elif arguments.apply:
+        try:
+            report["created"] = apply_files(files, report["plan"])
+        except (OSError, KeyError) as error:
+            report["status"] = "blocked-during-apply"
+            report["conflicts"] = [f"write stopped without overwriting existing files: {error}"]
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 2
+        report["status"] = "applied"
+    else:
+        report["status"] = "dry-run"
+
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 2 if conflicts else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
