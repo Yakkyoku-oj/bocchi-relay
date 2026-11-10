@@ -172,6 +172,7 @@ class MasterGenerationTest(unittest.TestCase):
             self.assertEqual(code, 0, report["errors"])
             self.assertTrue(report["master_updated"])
             master = (p.issues / "MASTER-IMPLEMENTATION.md").read_text(encoding="utf-8")
+            self.assertEqual(report["master_chars"], len(master))
             self.assertIn("- 適用版: v1", master)
             self.assertIn("- ISSUE-0002 Synthetic 2", master)
             self.assertFalse(self.run_cli(tmp, "--update-master")[1]["master_updated"])

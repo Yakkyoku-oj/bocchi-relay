@@ -1,5 +1,9 @@
 # 変更履歴
 
+## 1.0.1 - 2026-11-10
+
+- 監査の `--update-master` 実行時、`master_chars` に更新後の Master の文字数を出す（従来は更新前の値）。導入先での手作業移行（P3）で見つかった不備。
+
 ## 1.0.0 - 2026-11-10
 
 運用ルール v1。導入先プロジェクトでは `<doc-root>/issues/governance.json` の `rules_version: "1"` で有効になる。`governance.json` のないプロジェクト（pre-v1）では、スキルは従来どおり commit せずに動く。

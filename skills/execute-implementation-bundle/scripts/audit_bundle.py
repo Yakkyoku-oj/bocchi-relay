@@ -434,6 +434,7 @@ def main() -> int:
             master = Path(str(result["document_root"])) / "issues" / "MASTER-IMPLEMENTATION.md"
             try:
                 result["master_updated"] = update_master(master, render_generated(result))
+                result["master_chars"] = len(master.read_text(encoding="utf-8"))
             except ValueError as error:
                 result["errors"].append(str(error))
                 valid = False
