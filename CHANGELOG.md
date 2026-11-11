@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 1.1.0 - 2026-11-11
+
+- `implementation-governance-init` に `migrate_to_v1.py` を追加した。既存の pre-v1 プロジェクトの Master 全文を `issues/history/YYYY-MM.md` へ移し、`governance.json` と v1 の Master を作る。既定は dry-run で、Master に未 commit の変更があるときや移行済みのときは止まる。
+- 監査の `--bundle` の `complete` を全体集計と同じ判定にした（`wont_do` を完了に数える）。Bundle を閉じる条件にも `wont_do` を加えた。
+- 監査が、複数の Issue が同時に `in_progress` のとき、v1 プロジェクトの blocked Issue の `blocked_reason` が未設定または未知のときに警告する。`in_progress` が複数の Bundle にまたがるとき、スキルは Bundle を選ばず利用者に確認する。
+
 ## 1.0.1 - 2026-11-10
 
 - 監査の `--update-master` 実行時、`master_chars` に更新後の Master の文字数を出す（従来は更新前の値）。導入先での手作業移行（P3）で見つかった不備。

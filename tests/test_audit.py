@@ -125,6 +125,51 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(rows["ISSUE-0003"]["reason"], "unspecified")
         self.assertEqual([q["id"] for q in result["acceptance_queue"]], ["ISSUE-0001"])
 
+    def test_wont_do_counts_as_complete_in_both_views(self):
+        p = self.project
+        p.add_issue(1, status="done")
+        p.add_issue(2, status="wont_do")
+        p.add_bundle(1, [1, 2])
+        result, _ = p.audit("BUNDLE-01")
+        self.assertTrue(result["bundle"]["complete"])
+        self.assertEqual(result["incomplete_bundles"], [])
+
+    def test_open_member_keeps_bundle_incomplete(self):
+        p = self.project
+        p.add_issue(1, status="wont_do")
+        p.add_issue(2)
+        p.add_bundle(1, [1, 2])
+        self.assertFalse(p.audit("BUNDLE-01")[0]["bundle"]["complete"])
+
+    def test_multiple_in_progress_is_warning(self):
+        p = self.project
+        p.add_issue(1, status="in_progress")
+        p.add_issue(2, status="in_progress")
+        p.add_bundle(1, [1])
+        p.add_bundle(2, [2])
+        result, valid = p.audit()
+        self.assertTrue(valid, result["errors"])
+        self.assertIn("2 Issues are in_progress at once: ISSUE-0001 (BUNDLE-01), ISSUE-0002 (BUNDLE-02)", result["warnings"])
+
+    def test_single_in_progress_has_no_warning(self):
+        p = self.project
+        p.add_issue(1, status="in_progress")
+        p.add_bundle(1, [1])
+        self.assertEqual(p.audit()[0]["warnings"], [])
+
+    def test_invalid_blocked_reason_is_warning(self):
+        p = self.project
+        p.add_issue(1, status="blocked")
+        p.add_issue(2, status="blocked", extra="blocked_reason: someday\n")
+        p.add_issue(3, status="blocked", extra="blocked_reason: decision\n")
+        p.add_bundle(1, [1, 2, 3])
+        result, valid = p.audit()
+        self.assertTrue(valid, result["errors"])
+        self.assertEqual(
+            result["warnings"],
+            ["2 blocked Issue(s) have a missing or unknown blocked_reason: ISSUE-0001, ISSUE-0002"],
+        )
+
     def test_v1_project_has_no_legacy_warnings(self):
         p = self.project
         p.add_issue(1)
@@ -135,6 +180,14 @@ class AuditTest(unittest.TestCase):
 
 
 class LegacyWarningTest(unittest.TestCase):
+    def test_pre_v1_blocked_without_reason_is_not_flagged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Project(Path(tmp), governance=False)
+            p.add_issue(1, status="blocked")
+            p.add_bundle(1, [1])
+            result, _ = p.audit()
+            self.assertFalse(any("blocked_reason" in w for w in result["warnings"]))
+
     def test_legacy_formats_are_warnings_not_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Project(Path(tmp), doc="docs", agents=False, governance=False)

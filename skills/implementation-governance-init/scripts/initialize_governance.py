@@ -140,7 +140,16 @@ updated_at: YYYY-MM-DD
 """
 
 
-def master_content(name: str, root_name: str, issues: list[IssueInfo], current: str | None) -> str:
+DEFAULT_NEXT_STEP = "ready な Bundle を選んで `execute-implementation-bundle` で実行する。"
+
+
+def master_content(
+    name: str,
+    root_name: str,
+    current: str | None,
+    current_bundle: str = "未選択",
+    next_step: str = DEFAULT_NEXT_STEP,
+) -> str:
     current_label = current or "未登録（Issue 作成後に Bundle を作成する）"
     return f"""# {name} マスター実装指示書
 
@@ -148,9 +157,9 @@ def master_content(name: str, root_name: str, issues: list[IssueInfo], current: 
 
 ## 現在位置
 
-- Current Bundle: `未選択`
+- Current Bundle: `{current_bundle}`
 - Current Issue: `{current_label}`
-- 次の作業: ready な Bundle を選んで `execute-implementation-bundle` で実行する。
+- 次の作業: {next_step}
 
 ## ドキュメントルート
 
@@ -181,11 +190,11 @@ Bundle の監査、実装、検証、Issue Notes の更新、commit は `execute
 """
 
 
-def governance_content(default_branch: str) -> str:
+def governance_content(default_branch: str, regression: list[str] | None = None) -> str:
     data = {
         "rules_version": RULES_VERSION,
         "default_branch": default_branch,
-        "regression": [],
+        "regression": regression or [],
         "blocked_review_days": 14,
         "master_char_limit": 10000,
     }
@@ -311,9 +320,7 @@ def build_plan(
     generated = {
         issue_directory / "README.md": readme_content(),
         issue_directory / "TEMPLATE.md": template_content(),
-        issue_directory / "MASTER-IMPLEMENTATION.md": master_content(
-            name, selected_root.name, issues, current_issue
-        ),
+        issue_directory / "MASTER-IMPLEMENTATION.md": master_content(name, selected_root.name, current_issue),
         issue_directory / "governance.json": governance_content(default_branch),
     }
     for path, content in generated.items():

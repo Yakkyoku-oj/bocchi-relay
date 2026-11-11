@@ -22,6 +22,8 @@ MEMBER_LINE = re.compile(r"^\d+\. \[(ISSUE-\d{4,})\]", re.MULTILINE)
 RISK_LINE = re.compile(r"^(?:Risk|リスク区分)\s*[:：]\s*(.+)$", re.MULTILINE)
 LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 STATUSES = ("open", "in_progress", "blocked", "done", "wont_do")
+FINISHED = ("done", "wont_do")
+BLOCKED_REASONS = ("user_acceptance", "external", "decision", "dependency")
 GENERATED_START = "<!-- bocchi:generated:start -->"
 GENERATED_END = "<!-- bocchi:generated:end -->"
 STANDARD_ISSUE_FILES = {"MASTER-IMPLEMENTATION.md", "README.md", "TEMPLATE.md"}
@@ -284,11 +286,10 @@ def audit(
     status_counts = {status: 0 for status in STATUSES}
     for issue in issues.values():
         status_counts[issue.status] = status_counts.get(issue.status, 0) + 1
-    finished = {"done", "wont_do"}
     bundle_rows = []
     for bundle in bundles.values():
         members = [issues[m] for m in bundle.members if m in issues]
-        done = sum(1 for m in members if m.status in finished)
+        done = sum(1 for m in members if m.status in FINISHED)
         bundle_rows.append({
             "id": bundle.bundle_id,
             "title": bundle.title,
@@ -315,6 +316,17 @@ def audit(
     master_chars = len(master.read_text(encoding="utf-8"))
     if governance is None:
         warnings.append("pre-v1: issues/governance.json is missing (rules version unknown)")
+    else:
+        invalid_blocked = [b["id"] for b in blocked if b["reason"] not in BLOCKED_REASONS]
+        if invalid_blocked:
+            warnings.append(
+                f"{len(invalid_blocked)} blocked Issue(s) have a missing or unknown blocked_reason: "
+                + ", ".join(invalid_blocked)
+            )
+    active = [i.issue_id for i in issues.values() if i.status == "in_progress"]
+    if len(active) > 1:
+        labels = [f"{issue_id} ({', '.join(membership[issue_id]) or 'no Bundle'})" for issue_id in active]
+        warnings.append(f"{len(active)} Issues are in_progress at once: " + ", ".join(labels))
     if master_chars > settings["master_char_limit"]:
         warnings.append(f"MASTER-IMPLEMENTATION.md has {master_chars} characters (limit {settings['master_char_limit']})")
     warnings.extend(legacy_warnings(repository, document_root, issue_directory, resolution))
@@ -331,7 +343,7 @@ def audit(
         "next_ready_bundle": next(
             (row["id"] for row in bundle_rows if not row["complete"] and row["has_ready"]), None
         ),
-        "in_progress": [i.issue_id for i in issues.values() if i.status == "in_progress"],
+        "in_progress": active,
         "blocked": blocked,
         "acceptance_queue": [b for b in blocked if b["reason"] == "user_acceptance"],
         "blocked_review_days": settings["blocked_review_days"],
@@ -365,7 +377,7 @@ def audit(
                 "id": normalized,
                 "path": str(bundle.path),
                 "risk": list(bundle.risk),
-                "complete": bool(member_results) and all(m["status"] == "done" for m in member_results),
+                "complete": bool(member_results) and all(m["status"] in FINISHED for m in member_results),
                 "members": member_results,
                 "next_ready": next((m["id"] for m in member_results if m["ready"]), None),
                 "active": next((m["id"] for m in member_results if m["status"] == "in_progress"), None),

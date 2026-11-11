@@ -1,6 +1,6 @@
 ---
 name: implementation-governance-init
-description: "Initialize missing local Issue, Bundle, and Master governance when requested. Preserve existing files and stop on conflicts; hand off implementation to execute-implementation-bundle."
+description: "Initialize missing local Issue, Bundle, and Master governance, or migrate an existing pre-v1 project to rules v1, when requested. Preserve existing records and stop on conflicts; hand off implementation to execute-implementation-bundle."
 ---
 
 # Implementation Governance Init
@@ -52,4 +52,22 @@ After a dry-run, review the report and stop on any conflict. Run with `--apply` 
 1. Fill `regression` in `governance.json` with the project's full regression commands (for example its test, typecheck and build commands). Ask the user only when the repository gives no clue.
 2. Run the Bundle audit from `execute-implementation-bundle` with `--update-master` to fill the Master generated region.
 
-Optional `--default-branch` sets the branch recorded in `governance.json`; otherwise the helper detects it from Git and falls back to `main`. Projects that already have governance documents are migrated by the migration tooling, not by this initializer. Use that skill to select and execute the next ready Bundle; do not implement the generated or existing Issues from this initializer.
+Optional `--default-branch` sets the branch recorded in `governance.json`; otherwise the helper detects it from Git and falls back to `main`. Projects that already have governance documents are migrated as described below, not by this initializer. Use `execute-implementation-bundle` to select and execute the next ready Bundle; do not implement the generated or existing Issues from this initializer.
+
+## Migrate an existing project to v1
+
+Use this only when the user asks to migrate a project whose audit reports `pre-v1`. The helper defaults to a dry run:
+
+```sh
+<python> <skill-dir>/scripts/migrate_to_v1.py --project-root <project-root> --regression "<full regression command>"
+<python> <skill-dir>/scripts/migrate_to_v1.py --project-root <project-root> --regression "<full regression command>" --apply
+```
+
+Repeat `--regression` for several commands. `--current-bundle`, `--current-issue`, `--next-step`, `--default-branch`, and `--project-name` override what the helper reads or detects.
+
+1. Run the Bundle audit from `execute-implementation-bundle` without `--update-master`. Errors stop the migration, because the generated region cannot be filled until they are resolved.
+2. Run the dry run and show the user the plan, the current position it read from the old Master, and the regression commands. Stop on any conflict. The helper refuses a Master or history file with uncommitted changes, so Git holds the pre-migration state; do not commit other work to get past this without the user's approval.
+3. After the user approves, run with `--apply`. It appends the whole old Master to `issues/history/YYYY-MM.md`, creates `issues/governance.json`, and replaces the Master. It does not change Issue, Bundle, README, or AGENTS files.
+4. Run the audit with `--update-master` and report its warnings.
+5. Add a line to the project's `AGENTS.md` saying that it follows rules v1 (`<doc-root>/issues/governance.json`).
+6. Stage only those files and commit them after the user approves. Do not push.

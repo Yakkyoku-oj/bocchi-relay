@@ -43,7 +43,7 @@ Treat planning/ADR as product-policy sources, Issue files as requirement/status 
 ## Select the bundle
 
 - Use the bundle explicitly named by the user.
-- Otherwise continue a bundle containing an `in_progress` Issue.
+- Otherwise continue a bundle containing an `in_progress` Issue. If `in_progress` Issues span more than one Bundle, do not pick one: report them and ask the user which to continue.
 - Otherwise use the Master's current Bundle, or the audit's `next_ready_bundle`.
 - A deferred technical-probe bundle may remain open only when the master explicitly permits it and no active consumer depends on it.
 - Never infer bundle completion from its document. Derive it from the statuses of all member Issues.
@@ -125,7 +125,7 @@ If no listed reviewer model is available, record that the review was not perform
 
 ## Close the bundle (v1)
 
-When every member Issue is `done` (or `blocked` with `user_acceptance`):
+When every member Issue is `done`, `wont_do`, or `blocked` with `user_acceptance`:
 
 1. Run every command in `governance.json` `regression`. Record each command and its result in the last Issue's Notes. If `regression` is empty or a command cannot run here, run the relevant checks instead and record why and which scope was not covered. A failing regression stops the close.
 2. Run the independent review if the Bundle has risk categories.

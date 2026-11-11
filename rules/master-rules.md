@@ -42,7 +42,7 @@
 }
 ```
 
-- `rules_version`: 適用している規則の版。ないプロジェクトは v1 より前（pre-v1）として扱う。
+- `rules_version`: 適用している規則の版。ないプロジェクトは v1 より前（pre-v1）として扱う。pre-v1 の移行は `implementation-governance-init` の `migrate_to_v1.py` で行う。
 - `regression`: Bundle 完了時に commit 前に必ず実行する全体回帰。
 - `blocked_review_days`: これを超えて更新のない blocked（利用者確認待ちを除く）は、継続／wont_do の判断を利用者に求める。
 - `master_char_limit`: Master の文字数上限。超えると監査が警告する。

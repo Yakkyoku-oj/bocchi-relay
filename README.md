@@ -14,7 +14,7 @@
 
 利用者の操作は「Bundle の実行を指示する」と「完了報告に『取り込んでOK』と答える」の2つだけ。ブランチ・commit・push・取り込みはスキルが行う（運用ルール v1）。
 
-管理文書がまだないプロジェクトは [implementation-governance-init](skills/implementation-governance-init/SKILL.md) で初期化する。規則の本文は [rules/](rules/README.md) にある。
+管理文書がまだないプロジェクトは [implementation-governance-init](skills/implementation-governance-init/SKILL.md) で初期化する。管理文書はあるが v1 より前のプロジェクトは、同じスキルの `migrate_to_v1.py` で移行する。規則の本文は [rules/](rules/README.md) にある。
 
 ## 構成
 
