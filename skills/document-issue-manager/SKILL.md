@@ -26,9 +26,9 @@ Use only the selected root for `planning/`, `issues/`, and `changelogs/`. Never 
    - `<doc-root>/planning/integrated_project_documents_*.md`
    - category documents in the top-level folders of `<doc-root>/` (for example `<doc-root>/operations/` or `<doc-root>/articles/`), excluding `issues/` and `changelogs/`
 3. Keep `<doc-root>/changelogs/` out of task discovery unless the user explicitly asks to mine changelogs.
-4. Create or update `<doc-root>/issues/README.md` and `<doc-root>/issues/TEMPLATE.md` if missing.
+4. For authorized Issue creation, create missing `<doc-root>/issues/README.md` and `<doc-root>/issues/TEMPLATE.md` as needed. Keep discovery read-only unless a review file was requested.
 5. Extract implementation-sized tasks, not broad research themes. A good issue has one owner, one area, clear source links, and concrete done criteria.
-6. When the source contains many candidates, create a candidate review file first under `<doc-root>/issues/_candidates/` rather than issuing everything automatically.
+6. Review candidate evidence before issuing work. For a large authorized backlog, save a review file under `<doc-root>/issues/_candidates/` first.
 7. When the user approves or scope is clearly limited, create `ISSUE-0001.md`, `ISSUE-0002.md`, etc. using the next available numeric id.
 8. Preserve existing issue files; do not renumber them.
 9. Update status in-place when requested instead of deleting issue files.
@@ -45,13 +45,24 @@ For every new Issue, check the actual prerequisites and record `depends_on` even
 
 ## Candidate Extraction
 
-Use `scripts/document_issue_manager.py` as a helper when useful. Run it with any available Python 3.10+ runtime (`<python>` below). Pass the resolved root explicitly:
+Use `scripts/document_issue_manager.py` with Python 3.10+ from the project root. For inspection, start with a read-only scan of the requested scope. Do not create templates, Issues or review files for an inspection request.
 
 ```sh
-<python> <skill-dir>/scripts/document_issue_manager.py scan --documents <doc-root> --issues <doc-root>/issues
+python -B <skill-dir>/scripts/document_issue_manager.py scan --documents <doc-root> --target planning --read-only
 ```
 
-The script creates `<doc-root>/issues/_candidates/candidates-YYYY-MM-DD.md` with task-like headings and bullets. Review the candidates before issuing them.
+The default root is `documents`, falling back to `docs` only if absent. Repeat `--target` for individual files or directories. Use paths relative to that root, paths prefixed by its name, or absolute paths inside it. Omit targets only for an intended whole-root scan. The scanner reads UTF-8 Markdown and text, skips issues, changelogs, dashboard, candidate output and internal directories, and refuses linked paths including junctions.
+
+`--read-only` (also `--json`) returns the root, targets, files, candidates, errors and completeness as JSON without creating directories. A failed or partial scan exits 2. Report the failing path and reason and resolve it before using the results. Never widen the scan to work around a failure.
+
+When a review file is requested, omit `--read-only`. The existing `scan --documents <doc-root> --issues <doc-root>/issues --date YYYY-MM-DD` command remains available. The default destination is `<doc-root>/issues/_candidates/`; an explicit Issue directory must stay under the chosen root.
+
+### Review before issuing
+
+- Check each candidate against the source. Heading names and line numbers, parent steps, table headers, column values, acceptance text and original line range accompany the full text. Only the display title may be shortened. The scanner handles ordinary Markdown headings, lists, paragraphs and pipe tables (escape literal pipes with `\|`). Inspect unfamiliar Markdown and examples manually. A match is not approval.
+- Each write creates a new `candidates-YYYY-MM-DD.md` snapshot. Later runs use `-2`, `-3`, etc. Existing reviews stay intact. The script never creates Issues or writes the optional decision ledger. Keep any legacy review notes. Bring them into the ledger only after comparing them with their original evidence.
+- For decisions that should survive rescans, follow the [review format](references/issue-format.md#optional-requirement-reviews). After review, reserve an unused stable ID. Copy the candidate's `source` and `fingerprint` exactly. Record the decision, reason, and any split or merge. After authorized issuance, link the actual Issue IDs in a new revision and verify against the Issue files and audit.
+- Inspect both `candidates` and `requirements`, including old references with no current match. Resolve `recheck` items before reusing decisions. When `state` is `partial`, report the recorded decision and the unverified references separately. Check the remaining sources only within the authorized scope. An `undecided` candidate may already have a legacy Issue. Search before issuing.
 
 ## Guardrails
 

@@ -38,9 +38,9 @@ class BaselineTest(unittest.TestCase):
             "risk": report["bundle"]["risk"], "diagnosed": bool(report["warnings"] or report["errors"]),
         }, cases.TARGETS["empty_risk"])
 
-    def test_rescan_finds_the_new_item(self):
+    def test_rescan_preserves_review_and_finds_the_new_item(self):
         result = cases.rescan(self.root)
-        self.assertTrue(result["second_found"])
+        self.assertEqual(result, cases.TARGETS["rescan"])
 
     def test_initialization_preserves_existing_issues(self):
         plan, result, errors = cases.two_issues(self.root)

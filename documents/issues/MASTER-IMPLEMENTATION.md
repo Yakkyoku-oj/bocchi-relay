@@ -4,9 +4,9 @@
 
 ## 現在位置
 
-- Current Bundle: [BUNDLE-04](bundles/BUNDLE-04-requirements.md)
-- Current Issue: [ISSUE-0009](ISSUE-0009.md)
-- 次の作業: 再現用文書と source の形式を確認し、対象文書の範囲を限定して候補を読み取り専用で抽出する。
+- Current Bundle: [BUNDLE-05](bundles/BUNDLE-05-workflow.md)
+- Current Issue: [ISSUE-0012](ISSUE-0012.md)
+- 次の作業: 委任元の権限と利用可能なモデルを照合し、実装担当と独立レビュー担当の選択条件を整理する。
 
 ## ドキュメントルート
 
@@ -30,15 +30,14 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 22件（open 14・done 8）
-- Bundle: 7件（完了 3・引き渡し候補 3）
-- 次の ready Bundle: BUNDLE-04
+- Issue: 22件（open 11・done 11）
+- Bundle: 7件（完了 4・引き渡し候補 4）
+- 次の ready Bundle: BUNDLE-05
 
 ### 未完了 Bundle
 
 | Bundle | 完了／所属 | 引き渡し候補 | リスク区分 |
 |---|---|---|---|
-| BUNDLE-04 原文から起票までの対応を保つ | 0/3 | いいえ | storage |
 | BUNDLE-05 委任・独立レビュー・Gitの責務を整える | 0/5 | いいえ | permission |
 | BUNDLE-06 オフライン開発ダッシュボードを生成する | 0/4 | いいえ | storage, recovery, permission |
 | BUNDLE-07 互換性を検証し次期版を整える | 0/2 | いいえ | — |
