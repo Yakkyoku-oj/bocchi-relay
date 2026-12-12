@@ -29,6 +29,21 @@ v1 の Bundle は「取り込んでOK」の後に既定ブランチへ送信し�
 
 管理文書がまだないプロジェクトは [implementation-governance-init](skills/implementation-governance-init/SKILL.md) で初期化する。管理文書はあるが v1 より前のプロジェクトは、同じスキルの `migrate_to_v1.py` で移行する。規則の本文は [rules/](rules/README.md) にある。
 
+## オフラインダッシュボード
+
+正本ルートから隣のプロジェクトを指定する例です。Python 3.10 以上の標準ライブラリだけで生成できます。
+
+```sh
+python -B skills/repo-changelog-publish/scripts/generate_dashboard.py --repo "../sample-project"
+```
+
+配布後はインストールした `repo-changelog-publish` の `scripts/generate_dashboard.py` を絶対パスで指定します。同じ場所に `dashboard.html` が必要です。利用先で実行する場合は Python の `-I -B` を使います。
+
+- `documents/` を優先し、なければ `docs/` を選びます。その下の `dashboard/index.html` をブラウザーで直接開くと、計画書、Issue、Bundle、依存先、確認待ちを検索できます。表示は生成時点の情報です。
+- `--output .bocchi/dashboard/index.html` で出力先を変更できます。相対パスは `--repo` 基準です。既存の別用途の HTML、リンク経由の出力、台帳への書き込みは拒否します。失敗時は原因を表示して前のファイルを残します。
+- 同じ配布先の監査スキルから明細を取得できない場合、計画書は閲覧でき、Issue と Bundle の件数は「未確認」になります。要件対応表があり、同じ配布先の起票スキルで照合できないときは再確認と表示します。
+- 「文書のみ」と「ループ外」の commit では、対象の確定と変更履歴の更新後に同じ処理を実行します。閲覧、文書作成、履歴への記録だけの依頼では生成しません。HTML は追跡済みでも既定で公開対象外です。明示的に公開する際は、プロジェクト名・要約・確認手順・リンクなどの内容と差分を確認してください。生成失敗時は旧版を送らず、HTML が必須なら公開を止めます。
+
 ## 構成
 
 | パス | 内容 |

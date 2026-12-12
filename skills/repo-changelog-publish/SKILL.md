@@ -50,11 +50,20 @@ Use the [decision table](references/out-of-loop.md). List the requested paths, r
    - Keep technical identifiers, file names, database columns, task names, issue IDs, and UI labels in their original spelling when that is clearer.
    - Explain what changed and why it matters in Japanese.
 5. Do not modify legacy monolithic changelogs such as `<doc-root>/CHANGELOG.md` unless the user explicitly asks for that exact file to be edited.
-6. Stop after the entry for a record-only request. Before an authorized commit, follow the [commit checks](references/git-workflow.md#commit-前の検査). Use `scripts/check_git_scope.py --path` for each target before staging. Review every hunk including the dated entry. Stop on overlapping staged files, inseparable edits or changed ownership. Preserve other staged and unstaged work.
+6. Stop after the entry for a record-only request. For both **文書のみ** and **ループ外**, [generate the local dashboard](#local-dashboard) after preflight, scope confirmation and the dated entry, before an authorized commit. Then follow the [commit checks](references/git-workflow.md#commit-前の検査). Use `scripts/check_git_scope.py --path` for each target before staging. Review every hunk including the dated entry. Stop on overlapping staged files, inseparable edits or changed ownership. Preserve other staged and unstaged work.
 7. Stage the individual files, check the exact staged and remaining differences, then use a path-limited commit. For documents use a `docs:` subject. For fixes include the same related Issue IDs as in the entry, for example `fix(ISSUE-0101): ...`. Verify the parent diff and unchanged pre-existing index entries.
 8. For explicit publication only, apply the [separate push checks](references/git-workflow.md#push-前の検査). Verify the actual destination URL, branch and live tip. Compare every outgoing commit to the authorized scope and use `scripts/check_git_scope.py --remote-tip` with the independently approved IDs. Stop on unrelated commits, unapproved Bundles or unknown scope. Send only the checked revision and verify delivery.
 
-Guardrails:
+## Local dashboard
+
+Do not generate for read-only requests, creation alone, or a retry of an already completed commit. Use the trusted directory containing this SKILL.md, including after installation. Keep `scripts/dashboard.html` beside the generator. Never search the target project for missing scripts.
+
+1. Check the ownership, worktree and index of `<doc-root>/dashboard/index.html` even when tracked. Do not overwrite staged, unrelated or unexplained changes. If the output is unavailable, apply the failure rule below.
+2. Run `python -I -B "<skill-dir>/scripts/generate_dashboard.py" --repo "<repository-root>"`. Check exit status, output path, counts and warnings. Report missing audit data as unverified. Do not edit the ledger or run a writing audit to fill gaps. Keep generated dashboards out of candidate extraction.
+3. Keep HTML local by default, even when tracked. Only include it when the user explicitly requests publication of that file and this run succeeded. Inspect the full generated content, diff, project identifiers, links, confirmation text and warnings before adding its exact path to the authorized scope. Do not stage the dashboard directory.
+4. On failure, report the cause and exclude any old HTML from this delivery. If HTML is required, stop before staging, commit or push. Otherwise continue only with the independently authorized files. Never reuse an earlier dashboard as evidence of success.
+
+## Guardrails
 
 - Exclude unrelated untracked files by default.
 - Preserve existing changelog history; do not migrate, rewrite, split, trim, or delete old changelog content unless the user explicitly requests migration work.

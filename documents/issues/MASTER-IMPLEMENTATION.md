@@ -4,9 +4,9 @@
 
 ## 現在位置
 
-- Current Bundle: [BUNDLE-06](bundles/BUNDLE-06-dashboard.md)
-- Current Issue: [ISSUE-0017](ISSUE-0017.md)
-- 次の作業: 監査明細と要件対応表を使って、計画書・Issue・Bundleの関係をオフライン表示用に整理する。
+- Current Bundle: [BUNDLE-07](bundles/BUNDLE-07-release.md)
+- Current Issue: [ISSUE-0021](ISSUE-0021.md)
+- 次の作業: 旧構成と新構成の互換性を検証し、先行Bundleの受入結果と未検証範囲を照合する。
 
 ## ドキュメントルート
 
@@ -30,15 +30,14 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 22件（open 6・done 16）
-- Bundle: 7件（完了 5・引き渡し候補 5）
-- 次の ready Bundle: BUNDLE-06
+- Issue: 22件（open 2・done 20）
+- Bundle: 7件（完了 6・引き渡し候補 6）
+- 次の ready Bundle: BUNDLE-07
 
 ### 未完了 Bundle
 
 | Bundle | 完了／所属 | 引き渡し候補 | リスク区分 |
 |---|---|---|---|
-| BUNDLE-06 オフライン開発ダッシュボードを生成する | 0/4 | いいえ | storage, recovery, permission |
 | BUNDLE-07 互換性を検証し次期版を整える | 0/2 | いいえ | — |
 
 ### 利用者の確認キュー

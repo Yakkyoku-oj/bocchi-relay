@@ -1,0 +1,492 @@
+<!doctype html>
+<!-- bocchi-for-loop dashboard -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>開発状況 | bocchi-for-loop</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#18233b;--muted:#607089;--edge:#dfe5ef;--blue:#335bdc;--soft:#edf2ff;--green:#098465;--amber:#ab5c08}
+body{margin:0;color:var(--ink);background:#f5f7fb;font:14px/1.6 "Segoe UI","Yu Gothic UI","Hiragino Sans",sans-serif}
+h1,h2,h3,p{margin:0}
+h1{font-size:25px;letter-spacing:.02em}
+h2{font-size:16px}
+h3{font-size:14px}
+a{color:var(--blue);text-underline-offset:4px}
+button,select,input{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{background:none;border:0;padding:0;text-align:left}
+button,a,input,select{border-radius:8px}
+button:hover,a:hover{color:var(--blue)}
+:focus-visible{outline:3px solid #4672ff;outline-offset:2px}
+svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+aside{position:fixed;inset:0 auto 0 0;width:214px;border-right:1px solid var(--edge);background:white;display:flex;flex-direction:column;padding:0 16px;z-index:1}
+.brand,.row,.tag,header,nav button,.metric,.tile,.item,.group,footer,.filters,.heading,.tools,.empty{display:flex;align-items:center;gap:10px}
+.brand{height:77px;font-size:18px;font-weight:700;letter-spacing:-.6px;padding-left:7px}
+.brand svg{width:32px;height:32px;stroke-width:4}
+nav{display:grid;gap:6px;margin-top:28px}
+nav button{height:46px;padding:0 17px;gap:14px;color:#52617b;font-weight:600}
+nav button[aria-current],nav button:hover{background:var(--soft);color:#234fd1}
+footer{color:var(--muted);font-size:12px;margin:auto 0 0;border-top:1px solid var(--edge);padding:22px 10px}
+footer svg{color:var(--green)}
+#workspace{margin-left:214px}
+header{background:#fff;border-bottom:1px solid var(--edge);padding:0 3.2%;min-height:68px;justify-content:space-between}
+header strong{font-size:15px}
+header svg{color:var(--muted)}
+.date,small,.muted,.empty{color:var(--muted);font-size:13px;font-weight:400}
+main{max-width:1510px;margin:auto;padding:26px 3.2% 40px}
+.heading,.tools{justify-content:space-between}
+.heading{margin-bottom:20px}
+.metrics,.pair,.trio,.list{display:grid;gap:16px}
+.metrics{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:20px}
+.card{border:1px solid var(--edge);border-radius:15px;background:white;box-shadow:0 2px 4px #293f6a04}
+.metric{padding:19px 16px;gap:13px}
+.metric:hover,.item:hover,.selected{border-color:#90a8fc;box-shadow:0 3px 10px #2745b10d}
+.metric b{display:block;font-size:29px;font-variant-numeric:tabular-nums;line-height:1.35;letter-spacing:-.5px}
+.metric small{font-weight:600}
+.metric b small{font-size:17px;letter-spacing:0}
+.metric .unknown{font-size:18px}
+.tile{width:40px;height:40px;justify-content:center;border-radius:12px;background:var(--bg,#edf2ff);color:var(--fg,var(--blue));flex:none}
+.tile svg{width:21px;height:21px}
+.purple{--fg:#7441ce;--bg:#f1edff}
+.gray{--fg:#506683;--bg:#eef2f7}
+.orange{--fg:var(--amber);--bg:#fff3da}
+.green{--fg:var(--green);--bg:#e2f7ef}
+.red{--fg:#c64452;--bg:#feeaed}
+.tag{display:inline-flex;vertical-align:middle;gap:5px;font-size:12px;color:var(--fg,#2c56ce);background:var(--bg,var(--soft));font-weight:600;border-radius:7px;padding:4px 10px;white-space:nowrap}
+.tag svg,.date svg{width:16px;height:16px}
+.pair{grid-template-columns:1fr 1.16fr;margin-bottom:20px}
+.pair>.card,.trio>.card{padding:21px 23px;min-width:0}
+.total{margin-left:auto}
+.chart{display:flex;align-items:center;justify-content:space-around;gap:22px;padding:21px 0 3px}
+.ring{display:grid;place-content:center;text-align:center;position:relative;width:150px;flex:none;aspect-ratio:1;border-radius:100%;isolation:isolate}
+.ring:before{content:"";position:absolute;background:#fff;inset:17px;border-radius:50%;z-index:-1}
+.ring strong{font-size:30px;line-height:1.25}
+.legend{min-width:125px;flex:1;max-width:200px;display:grid;gap:6px}
+.legend button{font-size:13px;width:100%;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.next{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:14px;background:linear-gradient(115deg,#f8faff,#eef3ff);border-color:#d6dff7}
+.next:before,.next:after{content:"";position:absolute;pointer-events:none;right:-16px;top:-30px;width:115px;height:67px;transform:rotate(-39deg);border:21px solid #527bff12;border-radius:70px}
+.next:after{top:5px;right:-56px}
+.next h2 svg,.id,.next .id,.tools button{color:var(--blue)}
+.next button{position:relative}
+.next .primary{display:grid;gap:4px;width:100%;margin:auto 0}
+.primary b{font-size:20px;line-height:1.55}
+.id{font:600 12px/1.65 Consolas,monospace;letter-spacing:.02em}
+.next .id{font-size:14px}
+.target{display:flex;gap:5px;flex-direction:column;align-items:flex-start;margin-top:auto;background:white;border-radius:10px;padding:12px 15px;border:1px solid #dce4fa}
+.target>.row{width:100%;font-weight:600;white-space:nowrap}
+.target .id{font-size:12px}
+.trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+.trio h2{font-size:15px;padding-bottom:15px;border-bottom:1px solid #edf0f6;margin-bottom:4px}
+.trio h2 svg{color:var(--fg)}
+.trio .tag{margin-left:auto}
+.empty{justify-content:center;text-align:center;padding:35px 0;flex-direction:column;gap:7px}
+.empty svg{width:26px;height:26px;color:#94a6be;stroke-width:1.4}
+.entry{display:block;width:100%;padding:13px 0;overflow-wrap:anywhere}
+.entry+.entry{border-top:1px solid #edf0f6;border-radius:0}
+.entry b,.entry small{display:block}
+.filters{padding:16px;flex-wrap:wrap;margin-bottom:14px}
+input,select{background:#fff;border:1px solid #cfd8e7;padding:9px 11px;min-width:0;max-width:100%}
+input{flex:1 1 190px}
+.filters button{padding:6px;color:var(--blue)}
+.list{gap:10px;margin-top:10px}
+.item{width:100%;padding:16px 20px;gap:18px}
+.grow{min-width:0;flex:1;overflow-wrap:anywhere}
+.item b,.item small{display:block}
+.item b{font-size:15px;margin:3px 0}
+.item>svg{color:var(--muted)}
+.id{white-space:nowrap}
+.group{gap:6px;flex-wrap:wrap}
+.progress{background:#edf1f8;height:6px;width:104px;border-radius:6px;overflow:hidden}
+.progress span{display:block;background:var(--blue);height:100%}
+dialog{position:fixed;inset:0 0 0 auto;height:100%;max-height:100%;width:min(530px,100%);max-width:100%;border:0;color:inherit;padding:0;margin:0;overflow-wrap:anywhere;box-shadow:-14px 0 60px #26355d18}
+dialog::backdrop{background:#101f4170}
+.tools{padding:14px 22px;position:sticky;top:0;background:white;border-bottom:1px solid var(--edge)}
+.tools button{padding:6px}
+.tools #close{margin-left:auto;color:var(--muted)}
+#detail{padding:26px 28px 42px}
+#detail h2{font-size:21px;margin:8px 0 16px}
+#detail p{margin:12px 0}
+#detail h3{margin:22px 0 8px}
+#detail .entry{border-bottom:1px solid var(--edge);border-radius:0;padding:10px 2px}
+#detail .entry b{font-weight:500}
+#detail .progress{width:100%;margin:10px 0}
+.notice{background:#fff6e4;padding:13px 16px;border-radius:10px;color:#844b05;margin:14px 0}
+[hidden]{display:none!important}
+@media(max-width:1190px){
+ aside{width:186px;padding:0 10px}.brand{font-size:16px;gap:6px}#workspace{margin-left:186px}
+ .metric{padding:15px 12px;gap:9px}.tile{width:34px;height:34px}.metrics,.pair,.trio{gap:12px}
+ .pair>.card,.trio>.card{padding:17px}.ring{width:126px}.chart{gap:13px}.trio h2{gap:7px}
+}
+@media(max-width:1030px){
+ aside{position:static;width:auto;border:0;border-bottom:1px solid var(--edge);display:block;padding:0 3%}
+ .brand{height:55px;padding:0}.brand svg{width:27px}nav{display:flex;margin:0;padding-bottom:9px;gap:6px}
+ nav button{height:38px;padding:0 14px;gap:8px}footer{display:none}#workspace{margin-left:0}header{min-height:52px}
+}
+@media(max-width:790px){
+ .metrics{grid-template-columns:repeat(6,1fr);gap:8px}.metric{grid-column:span 2;display:block;padding:11px 13px}
+ .metric:nth-child(n+4){grid-column:span 3}.tile{display:none}.metric b{font-size:24px}
+ .trio,.pair{grid-template-columns:minmax(0,1fr)}.trio>.card{padding:15px 18px}.empty{padding:18px 0}
+ main{padding-top:18px}.next{min-height:225px}.primary b{font-size:18px}
+ .item{padding:12px;gap:8px;flex-wrap:wrap}.item .grow{flex-basis:100%}
+ .item>svg{margin-left:auto}.item .progress{width:65px}
+}
+@media(max-width:560px){
+ nav{justify-content:space-between;gap:0}nav button{padding:0 9px;gap:5px;font-size:13px}nav svg{width:16px}
+ header{align-items:flex-start;flex-direction:column;padding:9px 4%;gap:3px}
+ .date{font-size:12px}.heading{margin-bottom:13px}h1{font-size:22px}
+ .filters{padding:12px;gap:8px}.filters input{flex-basis:100%}select{padding:9px 4px;font-size:13px}
+ .ring{width:112px}.ring:before{inset:13px}.ring strong{font-size:25px}
+ #detail{padding:20px}.metric small{font-size:12px}.card{border-radius:12px}.metric{padding:10px}
+}
+@media(max-width:375px){
+ nav button{padding:0 7px}nav svg{display:none}.chart{flex-wrap:wrap}.metric{padding:8px}
+}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <g transform="rotate(-38 16 16)">
+        <rect x="2" y="9" width="18" height="14" rx="7" stroke="#335bdc"/>
+        <rect x="12" y="9" width="18" height="14" rx="7" stroke="#7696ff"/>
+        <path d="M16 10q5 4 3 9" stroke="#335bdc"/>
+      </g>
+    </svg>
+    bocchi-for-loop
+  </div>
+  <nav id="nav" aria-label="メイン"></nav>
+  <footer id="local">オフライン表示</footer>
+</aside>
+<div id="workspace">
+  <header><div id="project" class="row"></div><div id="date" class="row date"></div></header>
+  <main>
+    <div class="heading"><h1 id="heading"></h1><div id="health"></div></div>
+    <p id="notice" class="notice" hidden>監査データを取得できません。計画書の内容のみ確認できます。</p>
+    <div class="metrics" id="metrics"></div>
+    <div id="main"></div>
+    <noscript>表示にはブラウザーの JavaScript を有効にしてください。</noscript>
+  </main>
+</div>
+<dialog id="sheet">
+  <div class="tools">
+    <button class="row" id="back" hidden>戻る</button>
+    <button class="row" id="close" aria-label="閉じる"></button>
+  </div>
+  <div id="detail"></div>
+</dialog>
+<script type="application/json" id="dashboard-data">@@BOCCHI_DATA@@</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const data = JSON.parse($("dashboard-data").textContent);
+const counts = data.counts;
+const names = {overview:"概要", plans:"計画書", issues:"Issue", bundles:"Bundle"};
+const labels = {open:"未着手",in_progress:"進行中",blocked:"停止中",done:"完了",wont_do:"対応しない",
+  user_acceptance:"確認待ち",external:"外部要因",decision:"判断待ち",dependency:"依存待ち",
+  unknown:"未確認",missing:"参照不明",cycle:"循環"};
+const colors = {done:"#14a683",in_progress:"#456af3",open:"#b4c3da",blocked:"#ed9d34",wont_do:"#8271c9",unknown:"#a1aaba"};
+const icons = {
+  overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  plans:"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 12h8 M8 16h5",
+  issues:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 8v4 M12 16h.01",
+  bundles:"M12 2 2 7l10 5 10-5z M2 12l10 5 10-5 M2 17l10 5 10-5",
+  project:"M2 7V5a1 1 0 0 1 1-1h6l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M2 10h20",
+  tick:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M8 12l3 3 5-6",
+  clock:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2",
+  open:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0",
+  active:"M12 2a10 10 0 1 1-10 10 M3.5 7l.2-.3 M7 3.5l.3-.2 M12 7v5l3 2",
+  wait:"M5 3h14M5 21h14M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4",
+  dependency:"M5 9a3 3 0 1 1 0-6 3 3 0 1 1 0 6 M19 21a3 3 0 1 1 0-6 3 3 0 1 1 0 6 M5 9v5q0 4 4 4h7 M16 6h5 M18.5 3.5v5",
+  warn:"M10.3 4a2 2 0 0 1 3.4 0L22 18a2 2 0 0 1-1.7 3H3.7A2 2 0 0 1 2 18z M12 9v4M12 17h.01",
+  next:"M4 12h16M13 5l7 7-7 7",right:"M9 6l6 6-6 6",back:"M20 12H4m7-7-7 7 7 7",
+  close:"M5 5l14 14M19 5 5 19",offline:"M4 3h16a2 2 0 0 1 2 2v11H2V5a2 2 0 0 1 2-2z M8 21h8 M12 16v5"
+};
+const index = new Map([...data.plans,...data.issues,...data.bundles].map(row => [row.id,row]));
+const filters = {};
+let page = "overview";
+let trail = [];
+
+function el(tag, cls, ...children) {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.append(...children);
+  return node;
+}
+function icon(key) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const path = document.createElementNS(svg.namespaceURI,"path");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.setAttribute("aria-hidden","true");
+  path.setAttribute("d",icons[key]);
+  svg.append(path);
+  return svg;
+}
+function button(cls, action, ...children) {
+  const node = el("button",cls,...children);
+  node.type = "button";
+  node.onclick = action;
+  return node;
+}
+const tag = (text, color="gray") => el("span","tag "+color,text);
+const empty = (text, key="tick") => el("div","empty",icon(key),text);
+const muted = text => el("small","muted",text);
+const idLabel = id => el("span","id",id);
+function state(row) {
+  if (row.state) return row.state;
+  if (row.members) {
+    if (row.complete) return "受入完了";
+    if (row.ready_for_handoff) return "引き渡し候補";
+    if (row.states.in_progress) return "進行中";
+    return row.next_ready ? "着手可" : "停止中";
+  }
+  return labels[row.blocked_reason === "user_acceptance" ? "user_acceptance" : row.status];
+}
+function badge(row) {
+  const text = state(row);
+  const color = {"完了":"green","受入完了":"green","起票済み":"green","進行中":"","着手可":"",
+    "確認待ち":"orange","引き渡し候補":"orange","停止中":"red","未起票":"orange","再確認":"orange"};
+  return tag(text,color[text] ?? "gray");
+}
+function risk(row) {
+  if (row.members) return row.risk_known ? (row.risk.length ? row.risk : ["なし"]) : ["未確認"];
+  return [...new Set(row.bundles.flatMap(id => risk(index.get(id))))];
+}
+function openPage(key, preset) {
+  page = key;
+  if (preset !== undefined || !filters[key]) filters[key] = {query:"",status:preset || "",risk:""};
+  for (const node of $("nav").children) {
+    if (node.dataset.key === key) node.setAttribute("aria-current","page");
+    else node.removeAttribute("aria-current");
+  }
+  $("heading").textContent = names[key];
+  $("main").replaceChildren();
+  if (key === "overview") overview();
+  else list();
+  window.scrollTo(0,0);
+}
+function metric(key, color, title, value, section, status="", total) {
+  const count = el("b",value === null ? "unknown" : "",value ?? "未確認");
+  if (total != null) count.append(muted(" / "+total));
+  const node = button("metric card",() => openPage(section,status),el("span","tile "+color,icon(key)),
+                      el("span","",muted(title),count));
+  $("metrics").append(node);
+}
+function chart() {
+  const box = el("section","card",el("h2","row","Issue の進捗",el("span","total muted",data.verified ? "全 "+counts.issues+" 件" : "未確認")));
+  if (!counts.issues) {
+    box.append(empty(data.verified ? "Issue はありません" : "監査データは未確認です","issues"));
+    return box;
+  }
+  const legend = el("div","legend");
+  const segments = [];
+  let total = 0;
+  for (const [key,color] of Object.entries(colors)) {
+    const n = key === "unknown" ? counts.issues-total : counts[key];
+    if (key === "unknown" && !n) continue;
+    const dot = el("span","dot");
+    dot.style.backgroundColor = color;
+    legend.append(button("row",() => openPage("issues",labels[key]),dot,labels[key],el("b","total",n)));
+    if (!n) continue;
+    const start = total/counts.issues*360;
+    total += n;
+    const end = total/counts.issues*360;
+    const gap = n === counts.issues ? 0 : Math.min(2,(end-start)/6);
+    segments.push(color+" "+start+"deg "+(end-gap)+"deg","white "+(end-gap)+"deg "+end+"deg");
+  }
+  const ring = el("div","ring",el("strong","",Math.round((counts.done+counts.wont_do)*100/counts.issues)+"%"),muted("完了分"));
+  ring.style.background = "conic-gradient("+segments.join(",")+")";
+  box.append(el("div","chart",ring,legend));
+  return box;
+}
+function nextWork() {
+  const current = data.issues.find(row => row.status === "in_progress");
+  const bundle = index.get(data.next_bundle || current?.bundles[0]);
+  const box = el("section","card next",el("h2","row",icon("next"),data.next_bundle || !current ? "次に着手できる Bundle" : "進行中の Bundle"));
+  if (!bundle) {
+    box.append(empty(data.verified ? "現在、着手候補はありません" : "着手候補は未確認です","bundles"));
+    return box;
+  }
+  box.append(button("primary",() => detail(bundle.id),idLabel(bundle.id),el("b","",bundle.title)));
+  const next = data.next_bundle ? index.get(bundle.next_ready) : current;
+  if (next) box.append(button("target",() => detail(next.id),
+    el("span","row",muted(data.next_bundle ? "次の Issue" : "進行中"),idLabel(next.id),el("span","total row",icon("right"))),
+    el("span","",next.title)));
+  return box;
+}
+function entry(id, note) {
+  const row = index.get(id);
+  if (!row) return el("p","",id+" ・ 参照不明");
+  return button("entry",() => detail(id),el("span","row",idLabel(id),badge(row)),el("b","",row.title),note ? muted(note) : "");
+}
+function panel(title,key,color,rows,blank,known=data.verified) {
+  const box = el("section","card "+color,el("h2","row",icon(key),title,tag(known ? rows.length : "未確認",color)));
+  if (rows.length) box.append(...rows);
+  else box.append(empty(known ? blank : "未確認",known ? "tick" : "issues"));
+  return box;
+}
+function unmet(row) {
+  return Object.entries(row.unmet).map(([id,why]) => id+" ・ "+labels[why]).join("、");
+}
+function overview() {
+  const held = data.issues.filter(i => !["done","wont_do"].includes(i.status) && (Object.keys(i.unmet).length || i.blocked_reason === "dependency"));
+  const warnings = data.warnings.map(message => {
+    const id = message.match(/(?:ISSUE|BUNDLE)-\d+/)?.[0];
+    return index.has(id) ? entry(id,message) : el("p","entry",message);
+  });
+  $("main").append(el("div","pair",chart(),nextWork()),el("div","trio",
+    panel("依存先の完了待ち","dependency","purple",held.map(i => entry(i.id,unmet(i))),"依存先の待ちはありません"),
+    panel("利用者の確認待ち","wait","orange",data.queue.map(id => entry(id,index.get(id).confirmation_steps)),"確認待ちはありません"),
+    panel("監査警告","warn","red",warnings,"警告はありません",true)));
+}
+
+function progress(row) {
+  const bar = el("span","");
+  bar.style.width = 100*row.done/row.total+"%";
+  return el("span","group",el("span","progress",bar),muted(row.done+" / "+row.total));
+}
+function item(row) {
+  const info = row.members ? "リスク　"+risk(row).join("・") :
+    row.status ? "優先度 "+(row.priority || "未設定")+"　"+row.bundles.join("・") :
+    "Issue "+(data.verified ? row.issues.length+" 件" : "未確認")+"　Bundle "+(data.verified ? row.bundles.length+" 件" : "未確認");
+  const line = el("span","grow",idLabel(row.id),el("b","",row.title),muted(info));
+  return button("item card",() => detail(row.id),line,row.members ? progress(row) : "",badge(row),icon("right"));
+}
+function select(label, values, value) {
+  const node = el("select","");
+  node.setAttribute("aria-label",label);
+  node.add(new Option("すべての"+label,""));
+  for (const option of new Set([...values,value].filter(Boolean))) node.add(new Option(option,option));
+  node.value = value;
+  return node;
+}
+function list() {
+  if (!data.verified && page !== "plans") {
+    $("main").append(el("div","card",empty(names[page]+" の件数・状態は未確認です","issues")));
+    return;
+  }
+  const rows = data[page];
+  const filter = filters[page];
+  const query = el("input","");
+  query.type = "search";
+  query.placeholder = "ID・件名で検索";
+  query.setAttribute("aria-label",query.placeholder);
+  query.value = filter.query;
+  const status = select("状態",rows.map(state),filter.status);
+  const risks = select("リスク",rows.flatMap(risk),filter.risk);
+  risks.hidden = !data.verified;
+  const count = el("p","muted");
+  count.setAttribute("aria-live","polite");
+  const results = el("div","list");
+  function update() {
+    Object.assign(filter,{query:query.value,status:status.value,risk:risks.value});
+    const term = filter.query.trim().toLowerCase();
+    const shown = rows.filter(row => {
+      const match = state(row) === filter.status || (filter.status === "停止中" && row.status === "blocked");
+      return (row.id+" "+row.title).toLowerCase().includes(term) && (!filter.status || match)
+        && (!filter.risk || risk(row).includes(filter.risk));
+    });
+    count.textContent = shown.length+" 件 / 全 "+rows.length+" 件";
+    results.replaceChildren(...shown.map(item));
+    if (!shown.length) results.append(empty("該当する項目はありません","issues"));
+  }
+  query.oninput = status.onchange = risks.onchange = update;
+  const reset = button("",() => {query.value = status.value = risks.value = "";update();query.focus();},"クリア");
+  $("main").append(el("div","filters card",query,status,risks,reset),count,results);
+  update();
+}
+function detail(id, back=false) {
+  const dialog = $("sheet");
+  const body = $("detail");
+  const row = index.get(id);
+  if (!back) trail.push(id);
+  $("back").hidden = trail.length < 2;
+  body.replaceChildren(el("div","row",idLabel(id),badge(row)),el("h2","",row.title));
+  const heading = title => body.append(el("h3","",title));
+  const text = line => body.append(el("p","",line));
+  function related(title,ids,notes={}) {
+    heading(title);
+    if (!data.verified) text("未確認");
+    else if (!ids.length) text("なし");
+    else for (const key of ids) body.append(entry(key,notes[key]));
+  }
+  if (row.status) {
+    text("優先度　"+(row.priority || "未設定"));
+    if (row.status === "blocked") {
+      heading("停止理由");
+      text(labels[row.blocked_reason] || "未確認");
+      if (row.blocked_reason === "user_acceptance") {
+        heading("確認手順");
+        text(row.confirmation_steps || "未記載");
+        heading("期待結果");
+        text(row.expected_result || "未記載");
+      }
+    }
+    const notes = {};
+    for (const dep of row.depends_on) notes[dep] = row.unmet[dep] ? "未充足 ・ "+labels[row.unmet[dep]] : "充足";
+    related("依存先",row.depends_on,notes);
+    related("所属 Bundle",row.bundles);
+    related("参照元の計画書",row.plans);
+    if (row.unknown_source) text("参照不明の計画書があります。");
+  } else {
+    heading("目的");
+    text(row.purpose || "記載なし");
+    if (row.members) {
+      heading("リスク");
+      body.append(el("div","group",...risk(row).map(r => tag(r,"purple"))));
+      heading("進捗");
+      body.append(progress(row),el("div","group",...Object.keys(colors).filter(s => s !== "unknown" || row.states[s])
+        .map(s => tag(labels[s]+" "+(row.states[s] || 0)))));
+      if (row.ready_for_handoff && !row.complete) body.append(el("p","notice","引き渡し候補です。利用者の確認が残っています。"));
+      related("次に着手できる Issue",row.next_ready ? [row.next_ready] : []);
+      related("所属 Issue",row.members);
+    } else {
+      if (row.href) {
+        const link = el("a","","原文を開く ↗");
+        link.href = row.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        body.append(link);
+      } else text("原文リンクなし");
+      if (row.requirements.length) {
+        heading("関連要件");
+        text(row.requirements.join("、"));
+      }
+      if (row.unissued.length) text("未起票　"+row.unissued.join("、"));
+      related("関連 Issue",row.issues);
+      related("関連 Bundle",row.bundles);
+    }
+  }
+  dialog.setAttribute("aria-label",id+" "+row.title);
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  $("close").focus();
+}
+$("sheet").onclose = () => {trail = [];};
+$("close").onclick = () => $("sheet").close();
+$("back").onclick = () => {trail.pop();detail(trail[trail.length-1],true);};
+$("back").prepend(icon("back"));
+$("close").append(icon("close"));
+for (const [key,name] of Object.entries(names)) {
+  const tab = button("",() => openPage(key),icon(key),name);
+  tab.dataset.key = key;
+  $("nav").append(tab);
+}
+$("local").prepend(icon("offline"));
+$("project").append(icon("project"),el("strong","grow",data.project));
+$("date").append(icon("clock"),"生成日時　"+data.generated.slice(0,16).replace("T"," ").replaceAll("-","/")+" "+data.generated.slice(16));
+$("health").append(el("span","tag "+(data.verified ? "green" : "orange"),icon(data.verified ? "tick" : "warn"),data.verified ? "監査済み" : "監査未確認"));
+if (!data.verified) $("notice").hidden = false;
+metric("plans","purple","計画書",counts.plans,"plans");
+metric("open","gray","未着手",counts.open,"issues","未着手");
+metric("active","","進行中",counts.in_progress,"issues","進行中");
+metric("wait","orange","確認待ち",counts.acceptance,"issues","確認待ち");
+metric("bundles","green","完了 Bundle",counts.complete,"bundles","受入完了",counts.bundles);
+openPage("overview");
+</script>
+</body>
+</html>
