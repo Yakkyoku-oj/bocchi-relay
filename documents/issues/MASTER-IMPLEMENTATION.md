@@ -4,9 +4,9 @@
 
 ## 現在位置
 
-- Current Bundle: [BUNDLE-02](bundles/BUNDLE-02-audit.md)
-- Current Issue: [ISSUE-0002](ISSUE-0002.md)
-- 次の作業: [再現手順](../../tests/baseline.md)を参照し、依存の書式と既存v1に厳格な検査を適用する境界を検証する。
+- Current Bundle: [BUNDLE-03](bundles/BUNDLE-03-handoff.md)
+- Current Issue: [ISSUE-0005](ISSUE-0005.md)
+- 次の作業: 新規台帳の初期化と既存台帳の移行を合成データで比較し、開始番号を過去の記録に遡及させない。
 
 ## ドキュメントルート
 
@@ -30,15 +30,14 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 22件（open 21・done 1）
-- Bundle: 7件（完了 1）
-- 次の ready Bundle: BUNDLE-02
+- Issue: 22件（open 18・done 4）
+- Bundle: 7件（完了 2）
+- 次の ready Bundle: BUNDLE-03
 
 ### 未完了 Bundle
 
 | Bundle | 完了／所属 | リスク区分 |
 |---|---|---|
-| BUNDLE-02 依存・所属・リスクの監査を修正する | 0/3 | — |
 | BUNDLE-03 初期化・引き渡し・受入の判定を統一する | 0/4 | data-migration, storage |
 | BUNDLE-04 原文から起票までの対応を保つ | 0/3 | storage |
 | BUNDLE-05 委任・独立レビュー・Gitの責務を整える | 0/5 | permission |

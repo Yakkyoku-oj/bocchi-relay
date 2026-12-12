@@ -47,7 +47,19 @@ class Project:
         (self.issues / f"ISSUE-{number:04d}.md").write_text(issue(number, **kw), encoding="utf-8")
 
     def add_bundle(self, number, members, risk="なし"):
-        (self.issues / "bundles" / f"BUNDLE-{number:02d}-synthetic.md").write_text(bundle(number, members, risk), encoding="utf-8")
+        self.write_bundle(number, bundle(number, members, risk))
+
+    def write_bundle(self, number, text):
+        path = self.issues / "bundles" / f"BUNDLE-{number:02d}-synthetic.md"
+        path.write_text(text, encoding="utf-8")
+
+    def configure(self, **options):
+        data = {"rules_version": "1", **options}
+        (self.issues / "governance.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def set_dependencies(self, number, declaration):
+        path = self.issues / f"ISSUE-{number:04d}.md"
+        path.write_text(issue(number).replace("depends_on: []", declaration), encoding="utf-8")
 
     def audit(self, selected=None):
         return audit_bundle.audit(self.root, selected, today=TODAY)
@@ -60,6 +72,64 @@ class AuditTest(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_dependency_boundary_is_numeric_inclusive_and_opt_in(self):
+        p = self.project
+        p.add_bundle(1, [9999, 10000, 10001])
+        for n in (9999, 10000, 10001):
+            p.set_dependencies(n, "")
+        for config in ({}, {"require_risk_from_bundle": 1}):
+            p.configure(**config)
+            result, valid = p.audit()
+            self.assertTrue(valid)
+            self.assertEqual(len(result["warnings"]), 1)
+            self.assertIn("depends_on", result["warnings"][0])
+            self.assertIn("ISSUE-10001", result["warnings"][0])
+
+        p.configure(require_depends_on_from_issue=10000)
+        result, valid = p.audit()
+        self.assertFalse(valid)
+        self.assertIn("ISSUE-9999", result["warnings"][0])
+        self.assertNotIn("ISSUE-9999", str(result["errors"]))
+        for n in (10000, 10001):
+            self.assertIn(f"ISSUE-{n}", str(result["errors"]))
+
+    def test_dependency_syntax_and_block_boundaries(self):
+        p = self.project
+        p.configure(require_depends_on_from_issue=1)
+        p.add_issue(1, status="done")
+        p.add_issue(2)
+        p.add_bundle(1, [1, 2, 3])
+        for value, unmet in (("[]", []), ("[ ]", []), ("[ISSUE-0001, 'ISSUE-0002']", ["ISSUE-0002"]),
+                             ("\n  - ISSUE-0001\n  - ISSUE-0002 # reason", ["ISSUE-0002"])):
+            with self.subTest(value=value):
+                p.set_dependencies(3, "depends_on: " + value + "\nsource:\n  - sample.md")
+                result, valid = p.audit("BUNDLE-01")
+                self.assertTrue(valid, result["errors"])
+                self.assertEqual(result["bundle"]["members"][-1]["unmet_dependencies"], unmet)
+        for value, reason in (("", "empty"), ("ISSUE-0001", "format"), ("[BAD]", "ID"),
+                              ("[ISSUE-0001x]", "ID"), ("[ISSUE-0001,]", "ID"),
+                              ("\n  - ISSUE-0001\n  - bad", "ID"), ("[]\n  - ISSUE-0002", "format"),
+                              ("[]\ndepends_on: []", "format")):
+            with self.subTest(value=value):
+                p.set_dependencies(3, "depends_on: " + value)
+                result, valid = p.audit()
+                self.assertFalse(valid)
+                self.assertIn(reason, str(result["errors"]))
+
+    def test_invalid_lists_do_not_hide_reference_errors(self):
+        p = self.project
+        p.add_bundle(1, [1, 2])
+        p.set_dependencies(1, "depends_on: [ISSUE-0001, BAD, ISSUE-0009, ISSUE-0002]")
+        p.add_issue(2, depends=(1,))
+        for pre_v1 in (False, True):
+            if pre_v1:
+                (p.issues / "governance.json").unlink()
+            result, valid = p.audit()
+            self.assertFalse(valid)
+            self.assertIn("depends on missing ISSUE-0009", str(result["errors"]))
+            self.assertIn("self-reference", str(result["errors"]))
+            self.assertIn("ISSUE-0001 -> ISSUE-0002 -> ISSUE-0001", str(result["errors"]))
 
     def test_two_and_three_digit_bundle_ids(self):
         p = self.project
@@ -75,6 +145,77 @@ class AuditTest(unittest.TestCase):
         self.assertTrue(p.audit("BUNDLE-07")[1])
         self.assertFalse(p.audit("BUNDLE-7")[1])
 
+    def test_risk_boundary_is_numeric_inclusive_and_independent(self):
+        p = self.project
+        for n in (99, 100, 101):
+            p.add_issue(n)
+            p.write_bundle(n, bundle(n, [n]).replace("Risk: なし", ""))
+        p.configure(require_depends_on_from_issue=1)
+        result, valid = p.audit("BUNDLE-99")
+        self.assertTrue(valid)
+        self.assertEqual(len(result["warnings"]), 1)
+        self.assertIn("Risk: missing", result["warnings"][0])
+        self.assertEqual(result["bundle"]["risk_status"], "missing")
+        p.configure(require_risk_from_bundle=100)
+        result, valid = p.audit()
+        self.assertFalse(valid)
+        self.assertIn("BUNDLE-99", result["warnings"][0])
+        self.assertNotIn("BUNDLE-99", str(result["errors"]))
+        for n in (100, 101):
+            self.assertIn(f"BUNDLE-{n}", str(result["errors"]))
+
+    def test_legacy_risk_spelling_and_multiple_categories(self):
+        p = self.project
+        p.add_issue(1)
+        for line, risks in (("リスク区分：なし", []), ("Risk: none", []), ("Risk: -", []),
+                            ("リスク区分: storage、recovery", ["storage", "recovery"]),
+                            ("Risk: data-migration, permission", ["data-migration", "permission"])):
+            with self.subTest(line=line):
+                p.write_bundle(1, bundle(1, [1]).replace("Risk: なし", line))
+                result, valid = p.audit("BUNDLE-01")
+                self.assertTrue(valid)
+                self.assertEqual(result["bundle"]["risk"], risks)
+                self.assertEqual(result["bundle"]["risk_status"], "valid")
+                self.assertEqual(result["warnings"], [])
+
+    def test_invalid_risk_is_diagnosed_even_in_legacy_v1(self):
+        p = self.project
+        p.add_issue(1)
+        for value, reason in (("", "empty"), ("surprise", "unknown"), ("none, permission", "mixed"),
+                              ("なし、storage", "mixed"), ("なし\nRisk: なし", "duplicate"),
+                              ("storage, storage", "duplicate"), ("storage,", "empty")):
+            with self.subTest(value=value):
+                p.add_bundle(1, [1], risk=value)
+                p.configure()
+                result, valid = p.audit("BUNDLE-01")
+                self.assertTrue(valid)
+                self.assertIn(reason, str(result["warnings"]))
+                self.assertIn(reason, result["bundle"]["risk_status"])
+                self.assertIn("要確認", audit_bundle.render_generated(result))
+                p.configure(require_risk_from_bundle=1)
+                result, valid = p.audit("BUNDLE-01")
+                self.assertFalse(valid)
+                self.assertIn(reason, str(result["errors"]))
+
+    def test_only_links_in_issues_section_count_as_members(self):
+        p = self.project
+        p.add_issue(1)
+        example = "1. [ISSUE-0001](../ISSUE-0001.md)\n"
+        text = ("# BUNDLE-01\n\n" + example + "Risk: なし\n\n"
+                "~~~md\nRisk: storage\n## Issues\n" + example + "~~~\n"
+                "## Issues\n" + example + "    " + example + "2. [ISSUE-0001] text\n"
+                "<!--\n" + example + "-->\n```\n" + example + "```\n"
+                "### Example\n" + example + "## Handoff\n" + example)
+        p.write_bundle(1, text)
+        result, valid = p.audit("BUNDLE-01")
+        self.assertTrue(valid, result["errors"])
+        self.assertEqual(result["bundle"]["risk"], [])
+        self.assertEqual(len(result["bundle"]["members"]), 1)
+        p.write_bundle(1, "Risk: なし\n## Example\n" + example)
+        result, valid = p.audit()
+        self.assertFalse(valid)
+        self.assertIn("has no Issue members", str(result["errors"]))
+
     def test_dependency_cycle_is_error(self):
         p = self.project
         p.add_issue(1, depends=(2,))
@@ -83,6 +224,19 @@ class AuditTest(unittest.TestCase):
         result, valid = p.audit()
         self.assertFalse(valid)
         self.assertTrue(any(e.startswith("dependency cycle") for e in result["errors"]))
+
+    def test_done_member_cannot_unlock_a_cycle(self):
+        p = self.project
+        p.add_issue(1, depends=(2,))
+        p.add_issue(2, status="done", depends=(1,))
+        p.add_issue(3)
+        p.add_bundle(1, [1, 2, 3])
+        result, valid = p.audit("BUNDLE-01")
+        self.assertFalse(valid)
+        self.assertEqual(result["bundle"]["next_ready"], "ISSUE-0003")
+        member = result["bundle"]["members"][0]
+        self.assertFalse(member["ready"])
+        self.assertEqual(member["unmet_dependency_reasons"], {"ISSUE-0002": "cycle"})
 
     def test_missing_and_duplicate_membership(self):
         p = self.project
@@ -108,6 +262,76 @@ class AuditTest(unittest.TestCase):
         result, _ = p.audit("BUNDLE-01")
         members = {m["id"]: m for m in result["bundle"]["members"]}
         self.assertEqual(members["ISSUE-0002"]["unmet_dependencies"], ["ISSUE-0001"])
+
+    def test_unmet_reasons_and_independent_ready_bundle(self):
+        p = self.project
+        p.add_issue(1, depends=(2, 3, 4, 9))
+        p.add_issue(2, status="done")
+        p.add_issue(3, status="wont_do")
+        p.add_issue(4, status="blocked", extra="blocked_reason: user_acceptance\n")
+        p.add_issue(5, depends=(2,))
+        p.add_bundle(1, [1, 2, 3, 4])
+        p.add_bundle(2, [5])
+        result, valid = p.audit("BUNDLE-01")
+        self.assertFalse(valid)
+        first = result["bundle"]["members"][0]
+        self.assertEqual(first["unmet_dependencies"], ["ISSUE-0003", "ISSUE-0004", "ISSUE-0009"])
+        self.assertEqual(first["unmet_dependency_reasons"], {
+            "ISSUE-0003": "wont_do", "ISSUE-0004": "user_acceptance", "ISSUE-0009": "missing",
+        })
+        self.assertFalse(first["ready"])
+        self.assertIsNone(result["bundle"]["next_ready"])
+        self.assertFalse(result["incomplete_bundles"][0]["has_ready"])
+        self.assertEqual(result["next_ready_bundle"], "BUNDLE-02")
+        self.assertEqual(p.audit("BUNDLE-02")[0]["bundle"]["next_ready"], "ISSUE-0005")
+
+    def test_omitted_legacy_dependencies_only_are_compatible(self):
+        p = self.project
+        p.add_bundle(1, [1])
+        for line in ("", "depends_on:", "depends_on: [BAD]", "depends_on: []"):
+            p.set_dependencies(1, line)
+            for boundary in (1, 2):
+                with self.subTest(line=line, boundary=boundary):
+                    p.configure(require_depends_on_from_issue=boundary)
+                    report, valid = p.audit("BUNDLE-01")
+                    ready = line == "depends_on: []" or (not line and boundary == 2)
+                    self.assertEqual(valid, boundary == 2 or line == "depends_on: []")
+                    self.assertEqual(report["bundle"]["members"][0]["ready"], ready)
+                    self.assertEqual(report["incomplete_bundles"][0]["has_ready"], ready)
+                    self.assertEqual(report["next_ready_bundle"], "BUNDLE-01" if ready else None)
+                    self.assertEqual(report["bundle"]["next_ready"], "ISSUE-0001" if ready else None)
+
+    def test_broken_membership_prevents_completion_and_recommendation(self):
+        p = self.project
+        p.add_issue(1, status="done")
+        p.add_issue(2)
+        p.add_issue(3)
+        p.add_bundle(1, [1])
+        p.add_bundle(2, [1, 2])
+        p.add_bundle(3, [3, 9])
+        p.add_bundle(4, [])
+        for n in range(1, 5):
+            with self.subTest(bundle=n):
+                result, valid = p.audit(f"BUNDLE-{n:02d}")
+                self.assertFalse(valid)
+                selected = result["bundle"]
+                self.assertFalse(selected["complete"])
+                self.assertFalse(any(m["ready"] for m in selected["members"]))
+                self.assertIsNone(selected["next_ready"])
+                self.assertIsNone(result["next_ready_bundle"])
+                self.assertFalse(any(b["has_ready"] for b in result["incomplete_bundles"]))
+                self.assertEqual(result["bundles_complete"], 0)
+
+    def test_blocked_dependencies_cannot_hide_a_ready_sibling(self):
+        p = self.project
+        p.add_issue(1, depends=(2,))
+        p.add_issue(2, status="wont_do")
+        p.add_issue(3)
+        p.add_bundle(1, [1, 2, 3])
+        result, valid = p.audit("BUNDLE-01")
+        self.assertTrue(valid)
+        self.assertEqual(result["bundle"]["next_ready"], "ISSUE-0003")
+        self.assertEqual(result["next_ready_bundle"], "BUNDLE-01")
 
     def test_blocked_inventory_and_acceptance_queue(self):
         p = self.project
@@ -208,6 +432,49 @@ class LegacyWarningTest(unittest.TestCase):
 
 
 class MasterGenerationTest(unittest.TestCase):
+    def test_audit_failures_keep_master_byte_identical(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Project(Path(tmp))
+            p.configure(require_depends_on_from_issue=1, require_risk_from_bundle=1)
+            master = p.issues / "MASTER-IMPLEMENTATION.md"
+            before = master.read_bytes().replace(b"\n", b"\r\n")
+            master.write_bytes(before)
+            for deps, members, risk in (("[ISSUE-0009]", [1], "なし"), ("[BAD]", [1], "なし"),
+                                        ("[]", [1, 9], "なし"), ("[]", [1, 1], "なし"),
+                                        ("[]", [], "なし"), ("[]", [1], "mystery")):
+                with self.subTest(deps=deps, members=members, risk=risk):
+                    p.set_dependencies(1, "depends_on: " + deps)
+                    p.add_bundle(1, members, risk)
+                    code, report = self.run_cli(tmp, "--bundle", "BUNDLE-01", "--update-master")
+                    self.assertEqual(code, 2)
+                    self.assertFalse(report["master_updated"])
+                    self.assertEqual(master.read_bytes(), before)
+
+    def test_invalid_governance_is_not_pre_v1_and_cannot_update_master(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Project(Path(tmp))
+            p.add_issue(1)
+            p.add_bundle(1, [1])
+            master = p.issues / "MASTER-IMPLEMENTATION.md"
+            before = master.read_bytes()
+            for data in ("{", "[]", "{}", '{"rules_version":"2"}', '{"rules_version":1}',
+                         '{"rules_version":"1","blocked_review_days":null}',
+                         '{"rules_version":"1","master_char_limit":"100"}',
+                         '{"rules_version":"1","regression":[false]}',
+                         '{"rules_version":"1","default_branch":7}',
+                         '{"rules_version":"1","require_risk_from_bundle":"2"}',
+                         '{"rules_version":"1","require_depends_on_from_issue":1.5}',
+                         '{"rules_version":"1","require_depends_on_from_issue":false}',
+                         '{"rules_version":"1","require_risk_from_bundle":0}'):
+                with self.subTest(data=data):
+                    (p.issues / "governance.json").write_text(data, encoding="utf-8")
+                    code, report = self.run_cli(tmp, "--update-master")
+                    self.assertEqual(code, 2)
+                    self.assertIn("governance.json", str(report["errors"]))
+                    self.assertNotIn("pre-v1", str(report["warnings"]))
+                    self.assertFalse(report["master_updated"])
+                    self.assertEqual(master.read_bytes(), before)
+
     def run_cli(self, root, *args):
         result = subprocess.run(
             [sys.executable, "-B", str(AUDIT), "--repo", str(root), "--today", "2026-11-10", *args],

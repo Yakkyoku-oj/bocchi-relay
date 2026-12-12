@@ -42,10 +42,25 @@
 }
 ```
 
-- `rules_version`: 適用している規則の版。ないプロジェクトは v1 より前（pre-v1）として扱う。pre-v1 の移行は `implementation-governance-init` の `migrate_to_v1.py` で行う。
+- `rules_version`: v1 は文字列の `"1"`。設定ファイル自体がない場合だけ pre-v1 とし、移行は `implementation-governance-init` の `migrate_to_v1.py` で行う。ファイルの破損、版の欠落・未対応、既知の設定の型不正は監査エラーで、Master を更新しない。
 - `regression`: Bundle 完了時に commit 前に必ず実行する全体回帰。
 - `blocked_review_days`: これを超えて更新のない blocked（利用者確認待ちを除く）は、継続／wont_do の判断を利用者に求める。
 - `master_char_limit`: Master の文字数上限。超えると監査が警告する。
+
+### 依存とリスクの必須化（v1、任意）
+
+既存環境ではまず読み取り専用の監査で警告対象を確認する。新しく採番するものから必須にする場合、次の番号を正の整数で設定する。2つの設定は独立しており、IDの数字部分が指定番号以上なら適用する。
+
+| 設定 | 例 | 適用対象 |
+|---|---:|---|
+| `require_depends_on_from_issue` | 42 | ISSUE-0042 以降の `depends_on` |
+| `require_risk_from_bundle` | 100 | BUNDLE-100 以降の `Risk` |
+
+未設定または開始番号より前の不足・不正は理由ごとにIDをまとめて警告し、適用後はエラーとする。番号や過去の記録は自動変更しない。設定を外すと警告に戻る。参照先の欠落、自己参照、循環、所属の不整合は設定にかかわらずエラーになる。
+
+`depends_on` は確認済みの依存なしなら `[]`、依存ありなら [Issue形式](issue-format.md) の配列またはブロック形式で書く。各要素は単一のIssue IDとする。旧台帳の省略は従来どおり読み取る。空欄・不正な記述は確認済みの空配列として扱わず、原文で依存関係を確認して修正する。
+
+着手候補は `open` で、すべての依存先が存在し `done` の Issue に限る。循環や所属の不整合がある場合は該当する作業を推薦しない。個別監査の `depends_on_status` は宣言の状態、`unmet_dependencies` は未充足ID、`unmet_dependency_reasons` は各IDの理由を示す。欠落は `missing`、循環は `cycle`、未完了は状態または停止理由で区別する。
 
 ## 実行
 

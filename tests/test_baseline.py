@@ -16,14 +16,27 @@ class BaselineTest(unittest.TestCase):
     def test_missing_dependency_is_reported(self):
         report = cases.missing_dependency(self.root)
         self.assertIn("ISSUE-0001 depends on missing ISSUE-0009", report["errors"])
+        bundle = report["bundle"]
+        member = bundle["members"][0]
+        self.assertEqual({
+            "ready": member["ready"], "unmet": member["unmet_dependencies"],
+            "next": bundle["next_ready"], "has_ready": report["incomplete_bundles"][0]["has_ready"],
+            "next_bundle": report["next_ready_bundle"],
+        }, cases.TARGETS["missing_dependency"])
 
     def test_missing_member_is_reported(self):
         report = cases.missing_member(self.root)
         self.assertIn("BUNDLE-01 references missing ISSUE-0009", report["errors"])
+        self.assertEqual({
+            "complete": report["bundle"]["complete"], "count": report["bundles_complete"],
+        }, cases.TARGETS["missing_member"])
 
     def test_empty_risk_does_not_lose_members(self):
         report = cases.empty_risk(self.root)
         self.assertEqual([m["id"] for m in report["bundle"]["members"]], ["ISSUE-0001"])
+        self.assertEqual({
+            "risk": report["bundle"]["risk"], "diagnosed": bool(report["warnings"] or report["errors"]),
+        }, cases.TARGETS["empty_risk"])
 
     def test_rescan_finds_the_new_item(self):
         result = cases.rescan(self.root)
