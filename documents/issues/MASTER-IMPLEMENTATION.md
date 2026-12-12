@@ -4,9 +4,9 @@
 
 ## 現在位置
 
-- Current Bundle: [BUNDLE-01](bundles/BUNDLE-01-baseline.md)
-- Current Issue: [ISSUE-0001](ISSUE-0001.md)
-- 次の作業: [更新計画](../planning/update-1.2.md)と[要件対応表](_candidates/review-1.2.md)を確認し、実装指示後に変更前の検証を始める。
+- Current Bundle: [BUNDLE-02](bundles/BUNDLE-02-audit.md)
+- Current Issue: [ISSUE-0002](ISSUE-0002.md)
+- 次の作業: [再現手順](../../tests/baseline.md)を参照し、依存の書式と既存v1に厳格な検査を適用する境界を検証する。
 
 ## ドキュメントルート
 
@@ -30,15 +30,14 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 22件（open 22）
-- Bundle: 7件（完了 0）
-- 次の ready Bundle: BUNDLE-01
+- Issue: 22件（open 21・done 1）
+- Bundle: 7件（完了 1）
+- 次の ready Bundle: BUNDLE-02
 
 ### 未完了 Bundle
 
 | Bundle | 完了／所属 | リスク区分 |
 |---|---|---|
-| BUNDLE-01 変更前の基準と再現データを整える | 0/1 | recovery |
 | BUNDLE-02 依存・所属・リスクの監査を修正する | 0/3 | — |
 | BUNDLE-03 初期化・引き渡し・受入の判定を統一する | 0/4 | data-migration, storage |
 | BUNDLE-04 原文から起票までの対応を保つ | 0/3 | storage |

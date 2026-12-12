@@ -1,0 +1,47 @@
+"""Passing safeguards for the inputs in baseline_cases, independent of known defects."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+import baseline_cases as cases
+
+
+class BaselineTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_missing_dependency_is_reported(self):
+        report = cases.missing_dependency(self.root)
+        self.assertIn("ISSUE-0001 depends on missing ISSUE-0009", report["errors"])
+
+    def test_missing_member_is_reported(self):
+        report = cases.missing_member(self.root)
+        self.assertIn("BUNDLE-01 references missing ISSUE-0009", report["errors"])
+
+    def test_empty_risk_does_not_lose_members(self):
+        report = cases.empty_risk(self.root)
+        self.assertEqual([m["id"] for m in report["bundle"]["members"]], ["ISSUE-0001"])
+
+    def test_rescan_finds_the_new_item(self):
+        result = cases.rescan(self.root)
+        self.assertTrue(result["second_found"])
+
+    def test_initialization_preserves_existing_issues(self):
+        cases.two_issues(self.root)
+        issues = self.root / "documents" / "issues"
+        for n in (1, 2):
+            path = issues / f"ISSUE-{n:04d}.md"
+            self.assertEqual(path.read_bytes(), cases.issue(n).encode("utf-8"))
+
+    def test_scoped_commit_can_still_follow_an_unapproved_commit(self):
+        result = cases.outgoing(self.root / "git")
+        self.assertEqual(result["committed"], ["plan.md"])
+        self.assertEqual(result["staged"], ["unrelated"])
+        self.assertEqual(result["outgoing"], ["unapproved", "docs"])
+
+
+if __name__ == "__main__":
+    unittest.main()
