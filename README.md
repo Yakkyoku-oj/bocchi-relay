@@ -7,12 +7,25 @@
 | # | 担当 | 工程 | スキル |
 |---|---|---|---|
 | 1 | 利用者 | 要件を定義する | — |
-| 2 | エージェント | Issue／Bundle を発行する | [document-issue-manager](skills/document-issue-manager/SKILL.md) |
+| 2 | エージェント | 候補検討は読み取り専用。起票依頼があれば Issue／Bundle を発行し再監査する | [document-issue-manager](skills/document-issue-manager/SKILL.md) |
 | 3 | 利用者 | Bundle の実装を指示する | — |
-| 4 | エージェント | Bundle を実装・検証・引き継ぐ | [execute-implementation-bundle](skills/execute-implementation-bundle/SKILL.md) |
-| 5 | エージェント | 変更履歴を書いて commit・push する | [repo-changelog-publish](skills/repo-changelog-publish/SKILL.md) |
+| 4 | エージェント | Bundle を実装・検証し、必要な独立照合、引き渡し履歴、変更記録と対象限定の commit を行う | [execute-implementation-bundle](skills/execute-implementation-bundle/SKILL.md) |
+| 5 | 利用者 | 引き渡し内容を確認し、取り込みを承認する | — |
+| 6 | エージェント | 承認範囲と送信先を確認し、取り込み・push 後に再監査する | [execute-implementation-bundle](skills/execute-implementation-bundle/SKILL.md) |
 
-利用者の操作は「Bundle の実行を指示する」と「完了報告に『取り込んでOK』と答える」の2つだけ。ブランチ・commit・push・取り込みはスキルが行う（運用ルール v1）。
+v1 の Bundle は「取り込んでOK」の後に既定ブランチへ送信します。ローカルと作業ブランチの流れは [Git 運用](rules/git-workflow.md) にまとめています。利用者の実機確認は取り込み承認と別に扱います。監査のみの依頼では台帳を更新しません。pre-v1 では自動 commit・push を行いません。
+
+[repo-changelog-publish](skills/repo-changelog-publish/SKILL.md) は Bundle 外で対象となる変更の記録・公開を担当します。Bundle の変更記録や commit は実行スキルで完結します。
+
+### Bundle 外の依頼例
+
+| 依頼 | 扱い |
+|---|---|
+| 「企画書を作って」「検証手順案をレビューして」 | 作成・レビューのみ。履歴の追記、stage、commit、push は行いません |
+| 「将来の受入例を含む計画書を変更履歴に記録して」 | 現行の受入判定に影響しなければ「文書のみ」に目的とリンクを記録。Issue ID は不要で、台帳は変更しません |
+| 「既存 Issue の範囲内の表示不具合を直して公開して」 | 契約・スキーマ・画面構成が変わらなければ「ループ外」。検証後、履歴と commit に関連 Issue ID を記載し、送信範囲を確認します |
+
+適用中の規則・指示を変える Markdown や Bundle の成果物は専用の手順で扱います。混在時は [判断表](rules/out-of-loop.md) に沿って対象を分け、送信は明示された範囲に限ります。
 
 管理文書がまだないプロジェクトは [implementation-governance-init](skills/implementation-governance-init/SKILL.md) で初期化する。管理文書はあるが v1 より前のプロジェクトは、同じスキルの `migrate_to_v1.py` で移行する。規則の本文は [rules/](rules/README.md) にある。
 
@@ -33,7 +46,7 @@
 設定はリポジトリの外に置く。[config.example.json](config.example.json) を `~/.config/bocchi-for-loop/config.json`（または環境変数 `BOCCHI_CONFIG` の指す場所）へコピーして編集する。
 
 - `sync`: 同期先（`codex` → `~/.codex/skills`、`claude` → `~/.claude/skills`）とバックアップ先。
-- `roles`: 委譲ロール（実装補助、独立照合）ごとのモデルの優先順。スキル本文はモデル名を持たない。
+- `roles` は実装補助と独立照合の候補順を管理します。共有設定の Claude モデルは Claude Code 側だけで扱います。Codex は両ロールとも該当候補を順位付けの前に除外し、指定・試行・予約を行いません。
 - `public_check.forbidden`: 公開物に含めてはいけない語（プロジェクト名、利用者名など）。
 
 ## スキルの同期

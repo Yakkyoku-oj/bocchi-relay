@@ -1,4 +1,4 @@
 interface:
   display_name: "Repo Changelog Publish"
-  short_description: "Update changelog, commit, and push"
-  default_prompt: "Use $repo-changelog-publish to update the resolved document root changelogs/YYYY-MM-DD.md, commit only relevant changes, and push the current branch."
+  short_description: "Record or publish requested non-Bundle changes"
+  default_prompt: "Use $repo-changelog-publish for eligible non-Bundle documents or fixes. Respect the requested scope. Only publish on explicit request after verifying every outgoing commit."

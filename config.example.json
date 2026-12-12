@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to ~/.config/bocchi-for-loop/config.json (or point BOCCHI_CONFIG at it). Never commit the real file.",
+  "_comment": "Copy to ~/.config/bocchi-for-loop/config.json (or point BOCCHI_CONFIG at it). Replace placeholders with configured model IDs. Omit reasoning_effort to use the host default. Claude entries apply only in Claude Code. Never commit the real file.",
   "sync": {
     "targets": ["codex"],
     "codex_skills_dir": "~/.codex/skills",
@@ -8,11 +8,11 @@
   },
   "roles": {
     "implementation_helper": {
-      "models": ["first-choice-model", "fallback-model"],
+      "models": ["claude-helper-example", "first-choice-model", "fallback-model"],
       "reasoning_effort": "high"
     },
     "independent_reviewer": {
-      "models": ["model-different-from-the-implementer"]
+      "models": ["claude-review-example", "independent-model", "alternate-independent-model"]
     }
   },
   "public_check": {

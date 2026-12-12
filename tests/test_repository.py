@@ -38,9 +38,14 @@ class RepositoryTest(unittest.TestCase):
             (ROOT / "rules" / "issue-format.md").read_text(encoding="utf-8"),
             (SKILLS / "document-issue-manager" / "references" / "issue-format.md").read_text(encoding="utf-8"),
         )
+        for name in ("execute-implementation-bundle", "repo-changelog-publish"):
+            self.assertEqual(
+                (ROOT / "rules" / "git-workflow.md").read_bytes(),
+                (SKILLS / name / "references/git-workflow.md").read_bytes(),
+            )
         self.assertEqual(
-            (ROOT / "rules" / "git-workflow.md").read_text(encoding="utf-8"),
-            (SKILLS / "execute-implementation-bundle" / "references" / "git-workflow.md").read_text(encoding="utf-8"),
+            (ROOT / "rules" / "out-of-loop.md").read_bytes(),
+            (SKILLS / "repo-changelog-publish/references/out-of-loop.md").read_bytes(),
         )
         templates = ROOT / "rules" / "templates"
         self.assertEqual((templates / "README.md").read_text(encoding="utf-8"), initialize_governance.readme_content())

@@ -5,7 +5,13 @@ description: "Execute or continue a requested local implementation Bundle govern
 
 # Execute Implementation Bundle
 
-Implement one repository bundle as an umbrella objective while preserving each Issue as the status and acceptance source of truth. The user only names the Bundle and later answers 「取り込んでOK」; every Git step in between belongs to this skill.
+Implement one requested Bundle at a time, using its member Issues as the requirement and status source. This skill owns v1 verification, handoff, changelog, scoped commit, integration and re-audit. Do not call the publication skill to repeat a Bundle step.
+
+An audit, review or candidate discussion stays read-only. Route requested issuance to `document-issue-manager`. Do not infer implementation or publication from issuance. Explicit publication of eligible work outside a Bundle belongs to `repo-changelog-publish`.
+
+## Verify Git before changes
+
+Before changing repository state verify trust, the exact repository root, expected branch, untracked files, both diffs and the existing index as described in the [Git workflow](references/git-workflow.md). Stop on failed preflight or ownership conflict. Never override trust or another writer's staging. For a retry, identify existing records and commits and check actual delivery before resuming at the first incomplete step.
 
 ## Resolve the document root
 
@@ -95,7 +101,19 @@ When executing an authorized bundle, the parent may choose to delegate qualifyin
 
 ### Model selection
 
-Roles are fixed by this skill; models are not. Read the user's configuration outside the repository (`$BOCCHI_CONFIG`, otherwise `~/.config/bocchi-for-loop/config.json`) and use `roles.implementation_helper.models` as an ordered preference list. Try each model in order with the subagent tool actually available. If a listed model is used in place of an earlier one, record the substitution in the active Issue Notes. If the configuration is missing or no listed model can be selected, report the limitation and retain the task in the parent; do not pick an unlisted model. Agent-specific tool parameters are in the appendices: [Codex](references/agent-codex.md), [Claude Code](references/agent-claude-code.md).
+Check the user's instructions, project policy and actual host permissions before delegating. A role setting grants no authority. Read only the relevant roles from `$BOCCHI_CONFIG` or, if unset, `~/.config/bocchi-for-loop/config.json`. Keep configuration and credentials private. Use the existing ordered `models` list and optional `reasoning_effort` of `roles.implementation_helper` or `roles.independent_reviewer`.
+
+1. Apply the calling runtime's rules first, for both roles. See [Codex](references/agent-codex.md) or [Claude Code](references/agent-claude-code.md). Remove inapplicable entries before ranking. Never try, reserve or count them as failures or substitutions.
+2. Verify the host can select a model and inspect its inventory, resolved identities and selectable efforts. Distinguish missing or empty configuration, no permission, an unsupported override, an unverified list, an unavailable candidate and an unsupported effort. Do not probe a service to guess. If effort is configured, use only a candidate with that confirmed setting. Otherwise leave effort to the host.
+3. Preserve the remaining order. A fallback requires an earlier applicable candidate to have been skipped and a later one actually used. Record the reason and the result in Notes. If no listed model qualifies, keep the implementation in the parent. Never silently dispatch a default or an unlisted model. A failed dispatch is not completed work.
+
+Use the [offline decision cases](references/delegation.md) to check the selection. Compare routine and harder reasoning on the same synthetic inputs by counting wrong decisions, corrections and reread lines. Report unsupported settings as untested. Keep hard decisions and status changes in the parent regardless of effort.
+
+### Reserve independent review before implementation
+
+Resolve the risk declaration against the actual work before relying on an empty risk list. For a risk Bundle or a project requiring review, identify the parent and **all** implementation participants, including previous sessions and helpers. Use the host's canonical model identity. A different alias, session or reasoning effort on the same model does not establish independence.
+
+Before every helper assignment, check the eligible reviewer list against those identities and the proposed helper. If the helper would consume the last independent option, keep the task in the parent and reserve that option. If availability, identities, authority or fresh context cannot be verified, keep implementation in the parent and report the review gap. Recalculate when participants or tool capabilities change. Use the [offline checks](references/delegation.md) when planning. Reservation alone never counts as review.
 
 ### Eligibility and parent responsibility
 
@@ -116,35 +134,36 @@ Roles are fixed by this skill; models are not. Read the user's configuration out
 
 Use this policy on future qualifying work after the normal governance audit; no Issue renumbering, status reset, document migration, or bulk owner replacement is needed. Honor repository-specific model assignments and existing single-writer schedules unless the user explicitly supersedes them. Treat historical model mentions as history, not automatic current authorization. Audit errors, blocked dependencies, authentication requirements, and external-write gates remain blockers on the affected path; delegation cannot bypass them.
 
-## Independent review (risk Bundles only)
+## Independent review (risk Bundles and project requirements)
 
 Check `risk_status` first. Resolve any missing or invalid declaration against the actual scope before skipping review. For any risk category (`data-migration`, `storage`, `recovery`, `permission`), review the proposed handoff after regression and before commit, including work awaiting user confirmation:
 
-1. Dispatch an **independent-reviewer** subagent using `roles.independent_reviewer.models`; it must not be the model that implemented the Bundle, and it gets no implementation history.
-2. Give it only the Bundle's Exit Conditions, the member Issues' Done Criteria, the Bundle's `git diff`, and the evidence paths cited in Notes. Do not let it read the whole repository.
+1. Recheck authorization, capabilities and the final participant list. When required and permitted, dispatch an **independent-reviewer** with a verified distinct model from `roles.independent_reviewer.models`, in fresh context without implementation history.
+2. Supply only Exit Conditions, all member Done Criteria, the scoped change against the baseline (including staged and unstaged changes), the reviewed contents of new files including untracked ones, and cited evidence. Exclude unrelated files, personal settings, secrets and full history. Require read-only review and no further delegation.
 3. It returns a list of mismatches (criterion, what the diff or evidence shows, why it does not satisfy the criterion). It does not edit files.
-4. The parent resolves each mismatch or records it as a residual risk, and records the review (model, mismatches, resolution) in the relevant Issue Notes.
+4. The parent resolves each mismatch or records it as a residual risk. Record the reviewer's role and identity, findings and resolution in the relevant Issue Notes. If publishing model identifiers is prohibited, record the host and applicable preference position instead, keeping private configuration out of public files.
 
-If no listed reviewer model is available, record that the review was not performed and why, and list it in the completion report.
+Record what the reviewer actually inspected. Recheck affected criteria after corrections. If review is unavailable, interrupted, or not independent, mark it **not performed** for the affected scope. Record the reason, unchecked criteria, residual risk and the parent's separate verification in Notes and in the report. Never count parent verification as independent. Stop the handoff if the project's mandatory review conditions remain unsatisfied.
 
 ## Close the bundle (v1)
 
 For a first handoff, require `bundle.ready_for_handoff`, a clean audit, the Exit Conditions, and evidence for every criterion except explicitly pending user checks. Resolve missing steps or expected results before handoff. For a partial or earlier handoff, apply the resume decision table and perform only the outstanding work.
 
-1. Run every command in `governance.json` `regression`. Record each command and its result in the last Issue's Notes. If `regression` is empty or a command cannot run here, run the relevant checks instead and record why and which scope was not covered. A failing regression stops the close.
-2. Run the independent review if the Bundle has risk categories.
+1. Run every configured `regression` command. Record each command and outcome in the last Issue's Notes. For an absent or empty list, record that checks were not configured. For a genuine execution barrier, identify the missing prerequisite and run any usable checks. In either case run relevant alternative checks and record their results and the unverified scope. A failed check, including an alternative, stops handoff, completion records, commit and push. Resolve it and rerun verification. Never reclassify a failure as unavailable. Preserve project-specific gates.
+2. Run independent review for risk categories or when required by the project.
 3. Append the handoff to `<doc-root>/issues/history/YYYY-MM.md` (create it if missing): completed Issues, migrations/contracts, verification, residual risks, the next Bundle's Entry Conditions. Keep it short.
 4. Add a `## BUNDLE-NN ...` section to `<doc-root>/changelogs/YYYY-MM-DD.md` (Japanese, user-visible outcome).
 5. Update the Master 「現在位置」 (replace) and run the audit with `--update-master`. The audit must report no errors.
-6. Stage only the Bundle's files and commit with the message format in the git workflow reference (`BUNDLE-NN: ...`, `Issues:`, `Agent:` trailer). Do not push the default branch.
+6. Follow the [scoped commit checks](references/git-workflow.md#commit-前の検査). Before staging compare each target with the original index using `scripts/check_git_scope.py --path` for each file. Check ownership of every change including shared log entries. Stop on overlapping staging or inseparable edits. Stage only verified paths and use a path-limited commit with the required Bundle ID, Issues and Agent trailers. Verify the actual diff and preservation of all pre-existing staged changes. Do not push the default branch.
 7. Report: completed Issues, verification results, review result, the audit's `blocked` list with elapsed days (ask 継続／wont_do for items with `needs_decision`), the `acceptance_queue` with each Issue's confirmation steps, and the question 「取り込んでOK？」.
 
 ## Integrate after 「取り込んでOK」 (v1)
 
-Verify the destination and the entire outgoing range against the approved changes. Stop on unrelated or unapproved commits. Skip any integration already completed. Integration alone leaves acceptance status unchanged. A new commit needs approval covering it.
+Follow the [push checks](references/git-workflow.md#push-前の検査) independently of the commit checks. Confirm the actual push URL, branch and live tip, inspect every outgoing commit and compare against separately approved IDs with `scripts/check_git_scope.py --remote-tip`. Stop on unrelated or unapproved commits or uncertain scope. Skip integration already completed. Integration alone leaves acceptance status unchanged. A new commit needs approval covering it.
 
-- Default-branch flow: push `default_branch`.
-- Branch flow: rebase onto the latest default branch, fast-forward merge, push, delete the local and remote `bundle/*` branch, then rerun the audit with `--update-master` and commit any generated-region change.
+- On the default branch push only the verified revision to the configured destination.
+- For the work-branch flow, share the branch and create a handoff PR only when authorized. After approval, rebase only this unintegrated branch onto the latest default branch. Recheck the diff, verification and approvals after rebase, then fast-forward and push the verified revision. Clean up only the authorized, integrated work branch after confirming delivery.
+- In both flows verify the destination tip and repeat the audit with `--update-master`. If the generated region alone changed, verify and commit only that delta with the Bundle ID. Recheck approval for the additional commit and inspect the entire outgoing range before any further push. An unchanged Master needs no commit.
 - If push or rebase fails (conflict, credentials, rejection), stop and report; never force-push.
 
 ## Pre-v1 close

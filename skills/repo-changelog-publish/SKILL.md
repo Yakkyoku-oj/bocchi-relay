@@ -1,15 +1,11 @@
 ---
 name: repo-changelog-publish
-description: "Record requested repository work in a date-based changelog, commit scoped changes, and push the current branch when publication is requested. Excludes read-only summaries."
+description: "Record eligible non-Bundle documents or fixes in the dated changelog. Commit scoped changes and publish only as authorized. Excludes Bundle handoffs and read-only requests."
 ---
 
 # Repo Changelog Publish
 
-Use this skill for changes outside a Bundle and for explicit publication requests. In v1 projects (`<doc-root>/issues/governance.json` exists), a Bundle's changelog section and commit are made by `execute-implementation-bundle`; do not commit a Bundle's work from here.
-
-## Out-of-loop changes (v1)
-
-A change that belongs to no Bundle may be recorded with a changelog entry only when it fixes a defect within an existing Issue's acceptance scope and changes no contract, schema, or screen structure. Put it under a 「ループ外」 heading in the dated changelog, name the related Issue IDs, and include an Issue ID in the commit message (for example `fix(ISSUE-0101): ...`). Anything else needs an Issue and a Bundle: report that instead of committing. Never mix an out-of-loop change into a Bundle that is in progress.
+Use this skill only for eligible changes outside a Bundle. Audits, candidate discussions, document drafting and reviews do not trigger logging or Git writes. Route issuance to `document-issue-manager`. In v1, `execute-implementation-bundle` owns Bundle verification, history, changelog, scoped commit, integration and re-audit. Never repeat a Bundle commit or push it through this skill, even after integration approval.
 
 ## Mandatory repository preflight
 
@@ -18,6 +14,7 @@ Do not inspect files, modify the changelog, commit, or push until Git repository
 1. Resolve the exact repository root before any repository work. Verify it with `git -C <candidate-root> rev-parse --show-toplevel`.
 2. Run `git -C <repository-root> status --short --branch` as a hard gate. If it fails for any reason, including a dubious-ownership or `safe.directory` error, stop the workflow immediately. Do not continue merely because files are readable or editable.
 3. On trust or ownership failure, read [Git trust recovery](references/git-trust.md); report the exact repository path and execution identity. Never use wildcard trust or proceed until preflight succeeds.
+4. Verify the expected branch, both diffs, index entries and untracked paths. For retries, check prior dated entries, commit contents and actual remote state, including after authentication or transport failures. Reuse completed steps. Do not duplicate a log entry, commit or push.
 
 Before locating a changelog, resolve one document root for the repository:
 
@@ -28,25 +25,34 @@ Before locating a changelog, resolve one document root for the repository:
 
 Do not mix the two roots, and never move, delete, copy, or overwrite files under the unselected root. Use `<doc-root>` below and include the selected path in the changelog report.
 
-After the mandatory repository preflight passes, follow this sequence.
+Check `<doc-root>/issues/governance.json` after preflight. If absent, preserve pre-v1 behavior with no automatic commit or push. Honor only explicitly requested Git operations. Stop for malformed or unsupported configuration. Follow the [Git workflow](references/git-workflow.md) and the requested scope. Recording alone ends after the dated entry. Commit only for an authorized commit or publication request. Push only for an explicit publication request.
 
-1. Inspect `git status --short` and identify only the files relevant to the requested work.
+## Classify the requested change
+
+Use the [decision table](references/out-of-loop.md). List the requested paths, read the actual changes, and check extensions, content, links and consumers. Include the full contents of new untracked files. Check moved or removed link targets. Separate mixed work and stop any part whose ownership or effect cannot be verified.
+
+- **文書のみ** covers standalone proposals, research reports, plans, indexes and links. Future specifications and acceptance examples qualify only as clear proposals. Leave Issues, Bundles and Master untouched. No Issue ID is required.
+- **ループ外** covers a verified defect within an existing Issue's acceptance criteria without changing contracts, schema or screen structure. Confirm the Issue ID, reproduce the defect and verify the fix.
+- Return active instructions (including operational Markdown), current contracts and acceptance changes, configuration, implementation, Issue status or Bundle artifacts to their own workflows. Never combine them into a document publication.
+
+## Record only when requested
+
+1. Confirm the authorized documents or fix and the requested recording, commit or publication scope. Stop here for creation or review alone.
 2. Locate the repo changelog area:
    - Prefer an existing `<doc-root>/changelogs/` directory when present.
    - If `<doc-root>/CHANGELOG.md` exists but `<doc-root>/changelogs/` does not, create `<doc-root>/changelogs/` and leave `<doc-root>/CHANGELOG.md` unchanged.
 3. Create or update the date-specific changelog file for the work date, using ISO format: `YYYY-MM-DD.md`.
    - Use the current date from the active environment unless the user specifies a different work date.
-   - If the date file already exists, append a concise entry under an appropriate heading rather than creating a duplicate file.
+   - Preserve existing entries. For documents append the purpose and relative links under `## 文書のみ`. For a fix include the change and related Issue IDs under `## ループ外`.
    - If creating a new file, use a clear Japanese title such as `# 変更履歴 YYYY-MM-DD`.
 4. Write the date-based changelog content in Japanese by default.
    - Use concise Japanese headings and bullets grouped by user-visible outcome.
    - Keep technical identifiers, file names, database columns, task names, issue IDs, and UI labels in their original spelling when that is clearer.
    - Explain what changed and why it matters in Japanese.
 5. Do not modify legacy monolithic changelogs such as `<doc-root>/CHANGELOG.md` unless the user explicitly asks for that exact file to be edited.
-6. Do not stage unrelated changes unless the user explicitly asks for them.
-7. Before committing, review the diff for the files being staged.
-8. Create a non-amended commit with a concrete message that reflects the shipped change.
-9. Push the current branch to `origin`.
+6. Stop after the entry for a record-only request. Before an authorized commit, follow the [commit checks](references/git-workflow.md#commit-前の検査). Use `scripts/check_git_scope.py --path` for each target before staging. Review every hunk including the dated entry. Stop on overlapping staged files, inseparable edits or changed ownership. Preserve other staged and unstaged work.
+7. Stage the individual files, check the exact staged and remaining differences, then use a path-limited commit. For documents use a `docs:` subject. For fixes include the same related Issue IDs as in the entry, for example `fix(ISSUE-0101): ...`. Verify the parent diff and unchanged pre-existing index entries.
+8. For explicit publication only, apply the [separate push checks](references/git-workflow.md#push-前の検査). Verify the actual destination URL, branch and live tip. Compare every outgoing commit to the authorized scope and use `scripts/check_git_scope.py --remote-tip` with the independently approved IDs. Stop on unrelated commits, unapproved Bundles or unknown scope. Send only the checked revision and verify delivery.
 
 Guardrails:
 
