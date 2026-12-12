@@ -4,9 +4,9 @@
 
 ## 現在位置
 
-- Current Bundle: [BUNDLE-07](bundles/BUNDLE-07-release.md)
-- Current Issue: [ISSUE-0021](ISSUE-0021.md)
-- 次の作業: 旧構成と新構成の互換性を検証し、先行Bundleの受入結果と未検証範囲を照合する。
+- Current Bundle: `未選択`
+- Current Issue: `なし`
+- 次の作業: 新しい要件があれば、候補を確認してから Issue と Bundle を登録する。
 
 ## ドキュメントルート
 
@@ -30,15 +30,9 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 22件（open 2・done 20）
-- Bundle: 7件（完了 6・引き渡し候補 6）
-- 次の ready Bundle: BUNDLE-07
-
-### 未完了 Bundle
-
-| Bundle | 完了／所属 | 引き渡し候補 | リスク区分 |
-|---|---|---|---|
-| BUNDLE-07 互換性を検証し次期版を整える | 0/2 | いいえ | — |
+- Issue: 22件（done 22）
+- Bundle: 7件（完了 7・引き渡し候補 7）
+- 次の ready Bundle: なし
 
 ### 利用者の確認キュー
 

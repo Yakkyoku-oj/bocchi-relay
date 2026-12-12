@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to ~/.config/bocchi-for-loop/config.json (or point BOCCHI_CONFIG at it). Replace placeholders with configured model IDs. Omit reasoning_effort to use the host default. Claude entries apply only in Claude Code. Never commit the real file.",
+  "_comment": "Optional user settings for 1.2.0. Keep existing settings or copy this example to ~/.config/bocchi-for-loop/config.json (BOCCHI_CONFIG can override the path). Replace placeholder models and forbidden terms. Omit reasoning_effort for the host default. Claude entries apply only in Claude Code. Project rules and optional enforcement thresholds belong in issues/governance.json. Never commit personal settings.",
   "sync": {
     "targets": ["codex"],
     "codex_skills_dir": "~/.codex/skills",

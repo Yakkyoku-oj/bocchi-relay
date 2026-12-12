@@ -2,6 +2,8 @@
 
 個人開発プロジェクトで、ローカル Markdown の Issue／Bundle を正本にしてエージェント（Codex、Claude Code）に実装ループを回させるためのスキルと運用ルール。
 
+配布版 **1.2.0** ／ 運用規則 **v1** ／ Python 3.10 以上と Git。[変更履歴](CHANGELOG.md)・[互換性の確認結果](tests/compatibility.md)
+
 ## 運用フロー
 
 | # | 担当 | 工程 | スキル |
@@ -56,12 +58,44 @@ python -B skills/repo-changelog-publish/scripts/generate_dashboard.py --repo "..
 | `skills/execute-implementation-bundle/scripts/audit_bundle.py` | 監査。件数・状態・blocked・確認キューを JSON で出し、`--update-master` で Master の生成領域を書く |
 | `VERSION`, `CHANGELOG.md` | 版番号（semver）と変更履歴 |
 
+## 1.1.0 からの更新
+
+既存の設定と台帳をそのまま使えます。配布版は [VERSION](VERSION) で管理します。プロジェクト側の `<doc-root>/issues/governance.json` は `"rules_version": "1"` を維持します。設定ファイルのない pre-v1 では自動 commit・push を行いません。v1 への移行は希望する場合に限り、[移行手順](skills/implementation-governance-init/SKILL.md)で別途実施します。
+
+1. 作業を止め、利用中の4スキルを管理マーカーごと、利用者設定と併せてリポジトリ外へ退避します。同期先が複数ある場合は環境別に保存します。
+2. 正本ルートで次の2つを実行します。1つ目は利用先の台帳を読み取り専用で監査し、2つ目は Codex への同期予定を表示します。利用先のパスと対象環境は必要に応じて置き換えます。
+
+   ```sh
+   python -B skills/execute-implementation-bundle/scripts/audit_bundle.py --repo "../sample-project"
+   python -B scripts/sync_skills.py --target codex --diff
+   ```
+
+3. 監査の警告・エラーと、スキルごとの `added`・`changed`・`removed` を確認します。所有者不明の変更や予定外の削除があれば適用を止めます。更新するときだけ、確認した対象を指定して `python -B scripts/sync_skills.py --target codex --apply` を実行します。
+4. 更新後は同じ対象で差分を再確認します。各スキルの状態が `unchanged` となり、配布先の監査で既存の ID・状態・確認待ちが正しく読めることを確認します。
+
+### プロジェクトごとの任意設定
+
+既存の v1 で新規採番分から宣言を必須にする場合は、監査で不足箇所を確認し、[Master の規則](rules/master-rules.md)に沿って `governance.json` に必要なキーだけ追加します。次の例はそれぞれの開始番号を含みます。
+
+| キー | 値の例 | 必須となる範囲 |
+|---|---|---|
+| `require_depends_on_from_issue` | `42` | ISSUE-0042 以降の `depends_on`。依存がなければ `[]` |
+| `require_risk_from_bundle` | `100` | BUNDLE-100 以降の `Risk`。確認した結果、該当がなければ `なし` |
+
+値は正の整数です。未設定または開始番号より前の宣言不足は警告に留めます。依存先の欠落・循環や所属の不整合は引き続きエラーです。新規の空台帳は両方とも1から必須です。既存台帳や pre-v1 の移行時にこれらの値を自動追加しません。
+
+### 旧版に戻す手順
+
+1. 実行中の作業を止め、更新後のスキルと設定も別の場所に退避します。更新前に保存した一式を確認します。同期時の自動バックアップは `sync.backup_dir/<日時>/<対象>/<スキル名>/` にあり、上書きしたスキルだけが対象です。
+2. 更新前のスキルをディレクトリ単位で戻し、`.bocchi-for-loop.json` も元の状態に揃えます。新旧ファイルが混ざらないようにします。変更した利用者設定を復元し、以前に設定がなかった場合は今回追加した設定を退避します。
+3. 利用先の Issue・Bundle・Master・履歴・要件対応表はそのまま残します。旧版の監査スクリプトを `--update-master` なしで実行し、既存 ID・状態・未完了項目を照合します。旧版では追加の必須化設定や新しい明細を使えないため、作業再開前に依存とリスクを確認します。
+
 ## 利用者ごとの設定
 
-設定はリポジトリの外に置く。[config.example.json](config.example.json) を `~/.config/bocchi-for-loop/config.json`（または環境変数 `BOCCHI_CONFIG` の指す場所）へコピーして編集する。
+設定は任意です。初めて設定する場合は [config.example.json](config.example.json) を `~/.config/bocchi-for-loop/config.json`（または環境変数 `BOCCHI_CONFIG` の指す場所）へコピーし、例示の値を置き換えます。既存の設定を例で上書きしないでください。
 
 - `sync`: 同期先（`codex` → `~/.codex/skills`、`claude` → `~/.claude/skills`）とバックアップ先。
-- `roles` は実装補助と独立照合の候補順を管理します。共有設定の Claude モデルは Claude Code 側だけで扱います。Codex は両ロールとも該当候補を順位付けの前に除外し、指定・試行・予約を行いません。
+- `roles.implementation_helper.models` と `roles.independent_reviewer.models` には、利用可能なモデルを優先順に指定します。独立照合には実装に参加しない候補を確保します。`reasoning_effort` を省略すると実行環境の既定値を使います。共有設定の Claude モデルは Claude Code 側だけで扱います。Codex は両ロールとも該当候補を順位付けの前に除外し、指定・試行・予約を行いません。
 - `public_check.forbidden`: 公開物に含めてはいけない語（プロジェクト名、利用者名など）。
 
 ## スキルの同期
