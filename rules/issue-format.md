@@ -51,6 +51,17 @@ Status values:
 
 `depends_on` は Issue ID の一覧（`[ISSUE-0001, ISSUE-0002]` またはブロック形式）。循環は監査エラーになる。`updated_at` は status を変えたときに更新する（blocked の経過日数の起点になる）。
 
+For `blocked_reason: user_acceptance`, append a dated entry under `## Notes` with these two single-line bullets in order. State the action and observable result without private paths, credentials, or logs. Repeat both on a retry. Keep verification evidence separate.
+
+```markdown
+### YYYY-MM-DD
+
+- 確認手順: 設定を保存して画面を開き直す。
+- 期待結果: 保存した設定が表示される。
+```
+
+The audit reads only these labelled confirmation fields from Notes. Missing fields are unrecorded. Record an explicit outcome against the Issue before changing its acceptance status. Permission to integrate does not count as acceptance.
+
 Priority values:
 
 - `A`: bug fix, workflow blocker, or high-confidence next task

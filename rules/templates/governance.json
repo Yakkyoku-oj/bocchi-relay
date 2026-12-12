@@ -3,5 +3,7 @@
   "default_branch": "main",
   "regression": [],
   "blocked_review_days": 14,
-  "master_char_limit": 10000
+  "master_char_limit": 10000,
+  "require_depends_on_from_issue": 1,
+  "require_risk_from_bundle": 1
 }

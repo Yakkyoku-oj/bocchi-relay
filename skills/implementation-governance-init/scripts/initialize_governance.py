@@ -11,6 +11,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from bocchi_markdown import bundle_fields
+
 
 ISSUE_ID = re.compile(r"ISSUE-\d{4,}")
 RULES_VERSION = "1"
@@ -76,7 +78,7 @@ def load_issues(issue_directory: Path, conflicts: list[str]) -> list[IssueInfo]:
     for path in sorted(issue_directory.glob("ISSUE-*.md")):
         try:
             issue = read_issue(path)
-        except OSError as error:
+        except (OSError, UnicodeError) as error:
             conflicts.append(f"cannot read existing Issue {path}: {error}")
             continue
         if issue is None:
@@ -84,6 +86,36 @@ def load_issues(issue_directory: Path, conflicts: list[str]) -> list[IssueInfo]:
             continue
         issues.append(issue)
     return issues
+
+
+def check_membership(issues: list[IssueInfo], bundles: list[Path], conflicts: list[str]) -> None:
+    """Never infer grouping or report success with unassigned existing Issues."""
+    owners: dict[str, list[str]] = {}
+    for issue in issues:
+        if issue.issue_id in owners:
+            conflicts.append(f"duplicate Issue id: {issue.issue_id}")
+        owners[issue.issue_id] = []
+    seen = set()
+    for path in bundles:
+        bundle_id = "-".join(path.stem.split("-")[:2])
+        if not re.fullmatch(r"BUNDLE-\d{2,}", bundle_id) or bundle_id in seen:
+            conflicts.append(f"invalid or duplicate Bundle id: {path.name}")
+        seen.add(bundle_id)
+        try:
+            members, _ = bundle_fields(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError) as error:
+            conflicts.append(f"cannot read existing Bundle {path}: {error}")
+            continue
+        if not members:
+            conflicts.append(f"{bundle_id} has no Issue members")
+        for member in members:
+            if member not in owners:
+                conflicts.append(f"{bundle_id} references missing {member}")
+            else:
+                owners[member].append(bundle_id)
+    for identifier, assignments in owners.items():
+        if len(assignments) != 1:
+            conflicts.append(f"{identifier}: assign exactly one Bundle before applying (found {assignments})")
 
 
 def project_name(value: str | None, project_root: Path) -> str:
@@ -116,6 +148,7 @@ id: ISSUE-0001
 status: open
 priority: B
 area: operations
+depends_on: []
 source:
   - <source-document>
 created_at: YYYY-MM-DD
@@ -175,7 +208,7 @@ def master_content(
 2. Bundle は Issue の実装順序、Entry Conditions、Exit Conditions、handoff を定義する。
 3. 着手時は対象 Issue だけを `in_progress` にし、検証結果を Notes に要点と証拠パスで追記する。
 4. Issue 本文・Notes・`issues/history/` は追記のみとする。Master の「現在位置」と生成領域は置き換えて更新し、経緯を Master に書かない。
-5. 1 Bundle の完了ごとに commit する。既定ブランチへの push と取り込みは、利用者の「取り込んでOK」の後だけ行う。
+5. 引き渡し候補の Bundle は検証と必要な独立照合を経て引き渡し時に commit する。既定ブランチへの push と取り込みは、利用者の「取り込んでOK」の後だけ行う。取り込み許可と受入結果は別に記録する。
 6. 実装と自動回帰が終わり、利用者の実機・実サイト確認だけが残る Issue は `status: blocked`・`blocked_reason: user_acceptance` とし、Notes に確認手順と期待結果を書く。
 7. 件数と一覧は手で書かず、監査スクリプトの `--update-master` で生成する。
 
@@ -190,7 +223,7 @@ Bundle の監査、実装、検証、Issue Notes の更新、commit は `execute
 """
 
 
-def governance_content(default_branch: str, regression: list[str] | None = None) -> str:
+def governance_content(default_branch: str, regression: list[str] | None = None, *, fresh: bool = False) -> str:
     data = {
         "rules_version": RULES_VERSION,
         "default_branch": default_branch,
@@ -198,6 +231,8 @@ def governance_content(default_branch: str, regression: list[str] | None = None)
         "blocked_review_days": 14,
         "master_char_limit": 10000,
     }
+    if fresh:
+        data.update(require_depends_on_from_issue=1, require_risk_from_bundle=1)
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -317,20 +352,25 @@ def build_plan(
             next((issue.issue_id for issue in issues if issue.status == "open"), None),
         )
 
+    existing_bundles = sorted(bundle_directory.glob("BUNDLE-*.md")) if bundle_directory.is_dir() else []
+    fresh = not issues and not existing_bundles
     generated = {
         issue_directory / "README.md": readme_content(),
         issue_directory / "TEMPLATE.md": template_content(),
         issue_directory / "MASTER-IMPLEMENTATION.md": master_content(name, selected_root.name, current_issue),
-        issue_directory / "governance.json": governance_content(default_branch),
+        issue_directory / "governance.json": governance_content(default_branch, fresh=fresh),
     }
     for path, content in generated.items():
         files[path] = content
         add_file_plan(path, content, plan, conflicts)
 
-    existing_bundles = sorted(bundle_directory.glob("BUNDLE-*.md")) if bundle_directory.is_dir() else []
+    if existing_bundles or len(issues) > 1:
+        check_membership(issues, existing_bundles, conflicts)
     if existing_bundles:
         warnings.append(f"existing Bundle detected; no initial Bundle created: {existing_bundles[0]}")
         initial_bundle = "preserved-existing"
+    elif len(issues) > 1:
+        initial_bundle = "blocked-by-unassigned-issues"
     elif issues:
         selected_issue = issue_by_id.get(current_issue or "") or issues[0]
         initial_path = bundle_directory / "BUNDLE-01-initialization.md"
@@ -338,6 +378,7 @@ def build_plan(
         files[initial_path] = initial_content
         add_file_plan(initial_path, initial_content, plan, conflicts)
         initial_bundle = str(initial_path)
+        warnings.append("confirm dependencies and Risk before accepting the initial Bundle")
     else:
         warnings.append("no valid Issue exists; initial Bundle creation deferred")
         initial_bundle = "deferred-until-issue-exists"

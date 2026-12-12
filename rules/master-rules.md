@@ -28,6 +28,27 @@
 7. 実装と自動回帰が終わり利用者の確認だけが残る Issue は `blocked`・`blocked_reason: user_acceptance` とする（[issue-format.md](issue-format.md)）。
 8. Bundle に属さない小修正は [out-of-loop.md](out-of-loop.md) に従う。
 
+## 完了と引き渡し
+
+所属が1件以上で欠落も重複もない Bundle について、監査は次の状態を集計する。
+
+| 所属 Issue の状態 | 完了 `complete` | 引き渡し候補 `ready_for_handoff` |
+|---|---|---|
+| 全件が `done` または `wont_do` | はい | はい |
+| 残る全件が `blocked` かつ `blocked_reason: user_acceptance` | いいえ | はい |
+| その他（未知状態を含む） | いいえ | いいえ |
+
+所属不正は両方とも偽で監査エラー。`bundles_ready_for_handoff` は `bundles_complete` を含む。後続の依存を満たすのは `done` だけ。候補でも監査エラーや未解決の条件があれば引き渡さず、試験・独立照合の証拠、利用者の受入結果、commit と push の有無を個別に照合する。
+
+### 読み取り専用の監査明細
+
+`audit_bundle.py --repo . --details` を指定したときだけ、全件の `details` を追加する。`--bundle` と併用しても明細は全件を含む。Master への書き込みは明示した `--update-master` だけで行う。
+
+- `details.bundles` は完了分を含み、個別監査の `bundle` と同じ内容からローカルの `path` を除く。`purpose` は「目的」または「Purpose」の最初の段落。リスク、所属、着手候補、完了、引き渡し候補、所属分の確認キューを含む。従来の `incomplete_bundles` は未完了分に限る。
+- `details.issues` は未所属を含めて各 Issue 1行。ID、件名、状態、優先度、`source`、所属先 `bundles`、依存先 `depends_on` と未充足理由、停止理由を返す。`source` は相対参照の配列。ブロック、インライン配列、旧来の単一値から読み、空白と節への参照を保つ。参照先を開かず、絶対パスと外部URLは含めない。空配列は参照不明として扱う。
+- 確認待ちの `confirmation_steps` と `expected_result` は [Notes の記法](issue-format.md) から最新の組だけを読む。全角コロンと「期待値」も受け付ける。未記録や対象外は `null`。確認キューは `steps_recorded` と `expected_recorded` で記録の有無を示す。未記録時は原文と利用者に確認し、補完を推測しない。
+- 明細は表示用の未検証の文字列として扱う。表示先でエスケープし、参照先は選択した文書ルート内で検証する。監査エラーや明細の欠落がある場合は影響範囲の集計や着手可否を未確認とする。
+
 ## プロジェクト設定
 
 `<doc-root>/issues/governance.json`（commit する）。

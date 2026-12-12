@@ -43,8 +43,12 @@ class BaselineTest(unittest.TestCase):
         self.assertTrue(result["second_found"])
 
     def test_initialization_preserves_existing_issues(self):
-        cases.two_issues(self.root)
+        plan, result, errors = cases.two_issues(self.root)
+        self.assertEqual({"plan": plan["status"], "apply": result["status"], "errors": errors},
+                         cases.TARGETS["two_issues"])
+        self.assertIn("ISSUE-0002", str(plan["conflicts"]))
         issues = self.root / "documents" / "issues"
+        self.assertEqual(len(list(issues.iterdir())), 2)
         for n in (1, 2):
             path = issues / f"ISSUE-{n:04d}.md"
             self.assertEqual(path.read_bytes(), cases.issue(n).encode("utf-8"))

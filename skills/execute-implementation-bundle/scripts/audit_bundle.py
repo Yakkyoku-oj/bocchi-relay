@@ -16,12 +16,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote
 
+from bocchi_markdown import bundle_fields, visible_lines
+
 ISSUE_ID = re.compile(r"ISSUE-\d{4,}")
 # Keep recognisable edges in malformed declarations for cycle and reference checks.
 DEPENDENCY_REF = re.compile(r"(?<![\w-])ISSUE-\d{4,}(?![\w-])")
 BUNDLE_ID = re.compile(r"BUNDLE-\d{2,}")
-MEMBER_LINE = re.compile(r"^ {0,3}\d+\.[ \t]+\[(ISSUE-\d{4,})\]\([^)]+\)")
-RISK_LINE = re.compile(r"^ {0,3}(?:Risk|リスク区分)[ \t]*[:：][ \t]*(.*)$")
 RISK_CATEGORIES = {"data-migration", "storage", "recovery", "permission"}
 NO_RISK = {"none", "なし", "-"}
 LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -46,6 +46,14 @@ class Issue:
     updated_at: str = ""
     blocked_reason: str = ""
     dependency_problem: str = ""
+    priority: str = ""
+    source: tuple[str, ...] = ()
+    confirmation_steps: str | None = None
+    expected_result: str | None = None
+
+    @property
+    def awaiting_acceptance(self) -> bool:
+        return self.status == "blocked" and self.blocked_reason == "user_acceptance"
 
 
 @dataclass(frozen=True)
@@ -56,10 +64,11 @@ class Bundle:
     title: str
     risk: tuple[str, ...]
     risk_status: str = "valid"
+    purpose: str = ""
 
 
 def frontmatter(text: str) -> dict[str, str]:
-    """Keep the shape of depends_on so malformed lists cannot become empty lists."""
+    """Keep item boundaries for depends_on and source, including malformed lists."""
     text = text.replace("\r\n", "\n")
     if not text.startswith("---\n"):
         return {}
@@ -78,7 +87,7 @@ def frontmatter(text: str) -> dict[str, str]:
                 values[key] += "\n" + line
             else:
                 values[key] = value.strip()
-        elif key == "depends_on":
+        elif key in ("depends_on", "source"):
             values[key] += "\n" + line
         elif key and line.strip().startswith("-"):
             values[key] = (values[key] + " " + line.strip()[1:].strip()).strip()
@@ -112,12 +121,77 @@ def parse_dependencies(value: str | None) -> tuple[tuple[str, ...], str]:
     return tuple(dependencies), problem
 
 
+def parse_sources(value: str) -> tuple[str, ...]:
+    """Read relative references as data only. Never resolve or open their targets."""
+    value = re.sub(r"[ \t]+#.*", "", value).strip()
+    if value.startswith("[") and value.endswith("]"):
+        entries = re.findall(r"""'[^']*'|"[^"]*"|[^,'"\s][^,]*""", value[1:-1])
+    elif value.startswith("- ") or "\n" in value:
+        entries = [line.strip()[2:] for line in value.splitlines() if line.strip().startswith("- ")]
+    else:
+        entries = [value]
+    result = []
+    for entry in entries:
+        ref = entry.strip().strip("'\"").strip()
+        if not ref or re.match(r"[/\\]|[a-zA-Z][\w+.-]*:", unquote(ref)):
+            continue
+        result.append(ref)
+    return tuple(result)
+
+
+def section_lines(text: str, *names: str):
+    """Only visible lines under the named level-two heading, including subheadings."""
+    active = False
+    for line in visible_lines(text):
+        if re.match(r"^ {0,3}#{1,2}(?:\s|$)", line):
+            active = line.strip().rstrip("#").strip().lower() in names
+        elif active:
+            yield line.strip()
+
+
+def confirmation(text: str) -> tuple[str | None, str | None]:
+    """Read just the latest explicitly labelled pair, never the surrounding Notes."""
+    steps = expected = None
+    new_entry = True
+    for line in section_lines(text, "## notes"):
+        if line.startswith("###"):
+            new_entry = True
+        match = re.fullmatch(r"-\s+(確認手順|期待結果|期待値)\s*[:：]\s*(.*)", line)
+        if not match:
+            continue
+        if new_entry or match[1] == "確認手順":
+            steps = expected = None
+            new_entry = False
+        if match[1] == "確認手順":
+            steps = match[2] or None
+        else:
+            expected = match[2] or None
+    return steps, expected
+
+
+def purpose_text(text: str) -> str:
+    paragraph = []
+    for line in section_lines(text, "## 目的", "## purpose"):
+        if (not line and paragraph) or line.startswith("#"):
+            break
+        if line:
+            paragraph.append(line)
+    return " ".join(paragraph)
+
+
 def first_heading(text: str) -> str:
-    match = re.search(r"^#\s+(.+)$", text, re.MULTILINE)
-    return match.group(1).strip() if match else ""
+    """Read a document title only before the first section, outside metadata and code."""
+    if text.startswith("---\n"):
+        _, _, text = text[4:].partition("\n---\n")
+    for line in visible_lines(text):
+        if re.match(r"^ {0,3}#{2,6}(?:\s|$)", line):
+            break
+        if match := re.match(r"^ {0,3}#\s+(.+)$", line):
+            return match[1].strip()
+    return ""
 
 
-def load_issues(issue_directory: Path) -> dict[str, Issue]:
+def load_issues(issue_directory: Path, *, details: bool = False) -> dict[str, Issue]:
     issues: dict[str, Issue] = {}
     for path in sorted(issue_directory.glob("ISSUE-*.md")):
         text = path.read_text(encoding="utf-8")
@@ -128,6 +202,8 @@ def load_issues(issue_directory: Path) -> dict[str, Issue]:
         if issue_id in issues:
             raise ValueError(f"duplicate Issue id {issue_id}")
         dependencies, problem = parse_dependencies(values.get("depends_on"))
+        reason = values.get("blocked_reason", "").strip("'\"")
+        steps, expected = confirmation(text) if reason == "user_acceptance" else (None, None)
         issues[issue_id] = Issue(
             issue_id,
             values.get("status", ""),
@@ -135,8 +211,12 @@ def load_issues(issue_directory: Path) -> dict[str, Issue]:
             path,
             first_heading(text),
             values.get("updated_at", "").strip("'\""),
-            values.get("blocked_reason", "").strip("'\""),
+            reason,
             problem,
+            priority=values.get("priority", "").strip("'\""),
+            source=parse_sources(values.get("source", "")) if details else (),
+            confirmation_steps=steps,
+            expected_result=expected,
         )
     return issues
 
@@ -164,36 +244,9 @@ def parse_risk(lines: list[str]) -> tuple[tuple[str, ...], str]:
 
 
 def parse_bundle(bundle_id: str, path: Path, text: str) -> Bundle:
-    members = []
-    risk_lines = []
-    in_issues = False
-    fence = ""
-    in_comment = False
-    for line in text.splitlines():
-        if fence:
-            if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
-                fence = ""
-            continue
-        if in_comment:
-            in_comment = "-->" not in line
-            continue
-        if line.startswith(("    ", "\t")):
-            continue
-        opening = re.match(r"^ {0,3}(~{3,}|`{3,})", line)
-        if opening:
-            fence = opening[1]
-            continue
-        if "<!--" in line:
-            line, _, tail = line.partition("<!--")
-            in_comment = "-->" not in tail
-        if re.match(r"^ {0,3}#{1,6}(?:\s|$)", line):
-            in_issues = bool(re.fullmatch(r"##\s+Issues(?:\s+#+)?", line.strip(), re.IGNORECASE))
-        elif risk := RISK_LINE.match(line):
-            risk_lines.append(risk[1])
-        elif in_issues and (member := MEMBER_LINE.match(line)):
-            members.append(member[1])
+    members, risk_lines = bundle_fields(text)
     risks, status = parse_risk(risk_lines)
-    return Bundle(bundle_id, path, tuple(members), first_heading(text), risks, status)
+    return Bundle(bundle_id, path, members, first_heading(text), risks, status, purpose_text(text))
 
 
 def load_bundles(bundle_directory: Path) -> dict[str, Bundle]:
@@ -376,6 +429,8 @@ def audit(
     selected: str | None,
     explicit_root: Path | None = None,
     today: dt.date | None = None,
+    *,
+    details: bool = False,
 ) -> tuple[dict[str, object], bool]:
     today = today or dt.date.today()
     document_root, resolution = resolve_document_root(repository, explicit_root)
@@ -395,7 +450,7 @@ def audit(
         return result, False
 
     try:
-        issues = load_issues(issue_directory)
+        issues = load_issues(issue_directory, details=details)
         bundles = load_bundles(issue_directory / "bundles")
     except ValueError as error:
         result["errors"] = [str(error)]
@@ -445,7 +500,30 @@ def audit(
     status_counts = {status: 0 for status in STATUSES}
     for issue in issues.values():
         status_counts[issue.status] = status_counts.get(issue.status, 0) + 1
+    blocked = []
+    queue = {}
+    for issue in issues.values():
+        if issue.status != "blocked":
+            continue
+        days = days_since(issue.updated_at, today)
+        item = {
+            "id": issue.issue_id,
+            "title": issue.title,
+            "reason": issue.blocked_reason or "unspecified",
+            "days": days,
+            "needs_decision": days is not None
+            and days > settings["blocked_review_days"]
+            and not issue.awaiting_acceptance,
+        }
+        if issue.awaiting_acceptance:
+            item["steps_recorded"] = bool(issue.confirmation_steps)
+            item["expected_recorded"] = bool(issue.expected_result)
+            queue[issue.issue_id] = item
+        blocked.append(item)
+
     bundle_rows = []
+    bundle_details = []
+    states = {}
     risk_boundary = settings.get(BUNDLE_BOUNDARY)
     for bundle in bundles.values():
         membership_valid = bool(bundle.members) and all(
@@ -458,6 +536,7 @@ def audit(
             for m in dict.fromkeys(bundle.members) if m in issues
         ]
         done = sum(1 for m in members if m["status"] in FINISHED)
+        waiting = [queue[m["id"]] for m in members if m["id"] in queue]
         next_ready = next((m["id"] for m in members if m["ready"]), None)
         row = {
             "id": bundle.bundle_id,
@@ -466,33 +545,45 @@ def audit(
             "total": len(bundle.members),
             "membership_valid": membership_valid,
             "complete": membership_valid and done == len(bundle.members),
+            "ready_for_handoff": membership_valid and done + len(waiting) == len(bundle.members),
             "has_ready": next_ready is not None,
             "risk": list(bundle.risk),
             "risk_status": bundle.risk_status,
         }
         bundle_rows.append(row)
-        if bundle.bundle_id == normalized:
-            result["bundle"] = {
+        if details or bundle.bundle_id == normalized:
+            view = {
                 **row,
-                "path": str(bundle.path),
                 "members": members,
                 "next_ready": next_ready,
                 "active": next((m["id"] for m in members if m["status"] == "in_progress"), None),
+                "purpose": bundle.purpose,
+                "acceptance_queue": waiting,
             }
-    blocked = []
-    for issue in issues.values():
-        if issue.status != "blocked":
-            continue
-        days = days_since(issue.updated_at, today)
-        blocked.append({
-            "id": issue.issue_id,
-            "title": issue.title,
-            "reason": issue.blocked_reason or "unspecified",
-            "days": days,
-            "needs_decision": days is not None
-            and days > settings["blocked_review_days"]
-            and issue.blocked_reason != "user_acceptance",
-        })
+            if bundle.bundle_id == normalized:
+                result["bundle"] = {**view, "path": str(bundle.path)}
+            if details:
+                bundle_details.append(view)
+                states.update((m["id"], m) for m in members)
+    if details:
+        issue_details = []
+        for issue_id, issue in issues.items():
+            # An unassigned Issue is still visible for diagnostics, but cannot start.
+            state = states.get(issue_id) or member_state(
+                issue, issues, False, settings.get(ISSUE_BOUNDARY), cycle_edges
+            )
+            issue_details.append({
+                **state,
+                "title": issue.title,
+                "priority": issue.priority,
+                "source": list(issue.source),
+                "bundles": membership[issue_id],
+                "depends_on": list(issue.dependencies),
+                "blocked_reason": issue.blocked_reason if issue.status == "blocked" else "",
+                "confirmation_steps": issue.confirmation_steps if issue.awaiting_acceptance else None,
+                "expected_result": issue.expected_result if issue.awaiting_acceptance else None,
+            })
+        result["details"] = {"bundles": bundle_details, "issues": issue_details}
     master_chars = len(master.read_text(encoding="utf-8"))
     if governance is None:
         warnings.append("pre-v1: issues/governance.json is missing (rules version unknown)")
@@ -519,13 +610,14 @@ def audit(
         "bundle_count": len(bundles),
         "status_counts": status_counts,
         "bundles_complete": sum(1 for row in bundle_rows if row["complete"]),
+        "bundles_ready_for_handoff": sum(1 for row in bundle_rows if row["ready_for_handoff"]),
         "incomplete_bundles": [row for row in bundle_rows if not row["complete"]],
         "next_ready_bundle": next(
             (row["id"] for row in bundle_rows if not row["complete"] and row["has_ready"]), None
         ),
         "in_progress": active,
         "blocked": blocked,
-        "acceptance_queue": [b for b in blocked if b["reason"] == "user_acceptance"],
+        "acceptance_queue": list(queue.values()),
         "blocked_review_days": settings["blocked_review_days"],
         "master_chars": master_chars,
         "warnings": warnings,
@@ -542,18 +634,26 @@ def render_generated(result: dict) -> str:
     lines = [f"- 適用版: v{version}" if version else "- 適用版: 未記録"]
     counts = "・".join(f"{k} {v}" for k, v in result["status_counts"].items() if v)
     lines.append(f"- Issue: {result['issue_count']}件（{counts or 'なし'}）")
-    lines.append(f"- Bundle: {result['bundle_count']}件（完了 {result['bundles_complete']}）")
+    lines.append(f"- Bundle: {result['bundle_count']}件（完了 {result['bundles_complete']}・"
+                 f"引き渡し候補 {result['bundles_ready_for_handoff']}）")
     lines.append(f"- 次の ready Bundle: {result['next_ready_bundle'] or 'なし'}")
     if result["incomplete_bundles"]:
-        lines += ["", "### 未完了 Bundle", "", "| Bundle | 完了／所属 | リスク区分 |", "|---|---|---|"]
+        lines += ["", "### 未完了 Bundle", "", "| Bundle | 完了／所属 | 引き渡し候補 | リスク区分 |",
+                  "|---|---|---|---|"]
         for row in result["incomplete_bundles"]:
             title = row["title"].replace(row["id"], "", 1).strip()
             risk = ", ".join(row["risk"]) or "—"
             if row.get("risk_status", "valid") != "valid":
                 risk = "要確認"
-            lines.append(f"| {row['id']} {title} | {row['done']}/{row['total']} | {risk} |")
+            candidate = "はい" if row["ready_for_handoff"] else "いいえ"
+            lines.append(f"| {row['id']} {title} | {row['done']}/{row['total']} | {candidate} | {risk} |")
     lines += ["", "### 利用者の確認キュー", ""]
-    lines += [f"- {q['id']} {q['title'].replace(q['id'], '', 1).strip()}" for q in result["acceptance_queue"]] or ["- なし"]
+    if not result["acceptance_queue"]:
+        lines.append("- なし")
+    for q in result["acceptance_queue"]:
+        steps = "手順記録済み" if q["steps_recorded"] else "手順未記録"
+        expected = "期待結果記録済み" if q["expected_recorded"] else "期待結果未記録"
+        lines.append(f"- {q['id']} {q['title'].replace(q['id'], '', 1).strip()}（{steps}・{expected}）")
     others = [b for b in result["blocked"] if b["reason"] != "user_acceptance"]
     lines += ["", "### blocked", ""]
     if others:
@@ -568,15 +668,17 @@ def render_generated(result: dict) -> str:
 
 def update_master(master: Path, generated: str) -> bool:
     raw = master.read_bytes().decode("utf-8")
-    newline = "\r\n" if "\r\n" in raw else "\n"
-    text = raw.replace("\r\n", "\n")
-    start, end = text.find(GENERATED_START), text.find(GENERATED_END)
+    start, end = raw.find(GENERATED_START), raw.find(GENERATED_END)
     if start < 0 or end < start:
         raise ValueError(f"generated region markers not found in {master}")
-    new = text[: start + len(GENERATED_START)] + "\n" + generated + "\n" + text[end:]
-    if new == text:
+    if any(raw.count(marker) != 1 or marker in generated for marker in (GENERATED_START, GENERATED_END)):
+        raise ValueError(f"ambiguous generated region markers in {master}")
+    start += len(GENERATED_START)
+    newline = "\r\n" if raw.startswith("\r\n", start) else "\n"
+    new = raw[:start] + newline + generated.replace("\n", newline) + newline + raw[end:]
+    if new == raw:
         return False
-    master.write_bytes(new.replace("\n", newline).encode("utf-8"))
+    master.write_bytes(new.encode("utf-8"))
     return True
 
 
@@ -587,11 +689,12 @@ def main() -> int:
     parser.add_argument("--doc-root", type=Path, help="optional document root; otherwise resolve documents before docs")
     parser.add_argument("--today", type=dt.date.fromisoformat, help="date used for elapsed days (YYYY-MM-DD)")
     parser.add_argument("--update-master", action="store_true", help="rewrite the Master generated region")
+    parser.add_argument("--details", action="store_true", help="include all Bundle and Issue rows, including finished work")
     arguments = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # JSON stays UTF-8 even when redirected on Windows
     repository = arguments.repo.resolve()
-    result, valid = audit(repository, arguments.bundle, arguments.doc_root, arguments.today)
+    result, valid = audit(repository, arguments.bundle, arguments.doc_root, arguments.today, details=arguments.details)
     if arguments.update_master:
         if not valid:
             result["master_updated"] = False

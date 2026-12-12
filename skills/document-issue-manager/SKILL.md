@@ -41,6 +41,8 @@ Use only the selected root for `planning/`, `issues/`, and `changelogs/`. Never 
 
 Before creating or restructuring an Issue, read the repository README/template and [issue format](references/issue-format.md). Preserve existing repository conventions.
 
+For every new Issue, check the actual prerequisites and record `depends_on` even if an older template omits it. Use `[]` only after confirming there are none. Check the entire Bundle for risk categories before writing `Risk: なし`. List every confirmed category, separated by commas. Confirm each issued Issue has exactly one Bundle before treating the audit as complete. Never backfill these fields in older records automatically.
+
 ## Candidate Extraction
 
 Use `scripts/document_issue_manager.py` as a helper when useful. Run it with any available Python 3.10+ runtime (`<python>` below). Pass the resolved root explicitly:

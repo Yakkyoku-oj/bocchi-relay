@@ -46,10 +46,14 @@ Treat planning/ADR as product-policy sources, Issue files as requirement/status 
 - Otherwise continue a bundle containing an `in_progress` Issue. If `in_progress` Issues span more than one Bundle, do not pick one: report them and ask the user which to continue.
 - Otherwise use the Master's current Bundle, or the audit's `next_ready_bundle`.
 - A deferred technical-probe bundle may remain open only when the master explicitly permits it and no active consumer depends on it.
-- Never infer bundle completion from its document. Derive it from the statuses of all member Issues.
+- Use the audit's `complete` and `ready_for_handoff` flags. Valid membership and all members `done` or `wont_do` mean complete. If only `blocked` members with `blocked_reason: user_acceptance` remain, the Bundle is also a handoff candidate but still incomplete. Only `done` satisfies a dependency. Neither flag proves verification, review, commit, push, or acceptance.
 - One Bundle at a time per project: do not start another Bundle while one is in progress.
 
 Report the chosen bundle, ready Issue, unmet dependencies, risk categories, and intended verification before editing.
+
+## Resume a handoff or a user check
+
+Before moving the Master pointer, starting work, closing, or integrating, check for an earlier handoff or a pending result. For either case, follow the [resume decision table](references/acceptance-resume.md) first. A request for status stays read-only. Do not restart a waiting Issue or close a handed-off Bundle again just because it is a candidate. Use the selected `bundle.acceptance_queue` for this Bundle and `--details` for labelled steps and expected results. Confirm missing fields from the active Issue and report gaps.
 
 ## Start the Bundle (v1)
 
@@ -69,7 +73,7 @@ For each member Issue in dependency order:
 4. Implement the Issue scope without expanding product boundaries or hardcoding project-specific data.
 5. Verify in proportion to risk. Start with focused tests, then the bundle's affected checks.
 6. Check every Task and Done Criterion against evidence. Mark only satisfied checkboxes.
-7. Set the Issue to `done` only when all required work is complete. When implementation and automated checks are complete and only the user's hands-on confirmation on real hardware, a real site, or real assets remains, set `status: blocked` with `blocked_reason: user_acceptance` and write the exact confirmation steps and expected results in Notes. For other blockers set `blocked_reason` to `external`, `decision`, or `dependency`. Update `updated_at` on every status change.
+7. Set the Issue to `done` only when all required work is complete. When implementation and automated checks are complete and only the user's hands-on confirmation on real hardware, a real site, or real assets remains, set `status: blocked` with `blocked_reason: user_acceptance`. In a dated `## Notes` entry, put the exact action on a single `- 確認手順: ...` line followed by a single `- 期待結果: ...` line. Keep evidence links separate. Repeat both fields for a new attempt. Leave unverified criteria unchecked. For other blockers set `blocked_reason` to `external`, `decision`, or `dependency`. Update `updated_at` on every status change.
 8. Append dated Notes with the essentials only: behavior, changed areas, commands/results, evidence paths, residual risks. Do not repeat them in the Bundle, Master, or README.
 9. Re-run the audit and continue to the next ready member Issue.
 
@@ -114,7 +118,7 @@ Use this policy on future qualifying work after the normal governance audit; no 
 
 ## Independent review (risk Bundles only)
 
-Skip this section unless the audit's `bundle.risk` is non-empty (`data-migration`, `storage`, `recovery`, `permission`). Then, after all member Issues are finished and before the commit:
+Check `risk_status` first. Resolve any missing or invalid declaration against the actual scope before skipping review. For any risk category (`data-migration`, `storage`, `recovery`, `permission`), review the proposed handoff after regression and before commit, including work awaiting user confirmation:
 
 1. Dispatch an **independent-reviewer** subagent using `roles.independent_reviewer.models`; it must not be the model that implemented the Bundle, and it gets no implementation history.
 2. Give it only the Bundle's Exit Conditions, the member Issues' Done Criteria, the Bundle's `git diff`, and the evidence paths cited in Notes. Do not let it read the whole repository.
@@ -125,7 +129,7 @@ If no listed reviewer model is available, record that the review was not perform
 
 ## Close the bundle (v1)
 
-When every member Issue is `done`, `wont_do`, or `blocked` with `user_acceptance`:
+For a first handoff, require `bundle.ready_for_handoff`, a clean audit, the Exit Conditions, and evidence for every criterion except explicitly pending user checks. Resolve missing steps or expected results before handoff. For a partial or earlier handoff, apply the resume decision table and perform only the outstanding work.
 
 1. Run every command in `governance.json` `regression`. Record each command and its result in the last Issue's Notes. If `regression` is empty or a command cannot run here, run the relevant checks instead and record why and which scope was not covered. A failing regression stops the close.
 2. Run the independent review if the Bundle has risk categories.
@@ -136,6 +140,8 @@ When every member Issue is `done`, `wont_do`, or `blocked` with `user_acceptance
 7. Report: completed Issues, verification results, review result, the audit's `blocked` list with elapsed days (ask 継続／wont_do for items with `needs_decision`), the `acceptance_queue` with each Issue's confirmation steps, and the question 「取り込んでOK？」.
 
 ## Integrate after 「取り込んでOK」 (v1)
+
+Verify the destination and the entire outgoing range against the approved changes. Stop on unrelated or unapproved commits. Skip any integration already completed. Integration alone leaves acceptance status unchanged. A new commit needs approval covering it.
 
 - Default-branch flow: push `default_branch`.
 - Branch flow: rebase onto the latest default branch, fast-forward merge, push, delete the local and remote `bundle/*` branch, then rerun the audit with `--update-master` and commit any generated-region change.

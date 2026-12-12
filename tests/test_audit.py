@@ -61,8 +61,8 @@ class Project:
         path = self.issues / f"ISSUE-{number:04d}.md"
         path.write_text(issue(number).replace("depends_on: []", declaration), encoding="utf-8")
 
-    def audit(self, selected=None):
-        return audit_bundle.audit(self.root, selected, today=TODAY)
+    def audit(self, selected=None, **kw):
+        return audit_bundle.audit(self.root, selected, today=TODAY, **kw)
 
 
 class AuditTest(unittest.TestCase):
@@ -72,6 +72,62 @@ class AuditTest(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_handoff_is_a_status_candidate_only(self):
+        p = self.project
+        p.add_bundle(1, [1, 2])
+        p.add_issue(3, depends=[2])
+        p.add_bundle(2, [3])
+        for first, last, reason, complete, candidate in (
+            ("done", "done", "", True, True),
+            ("wont_do", "wont_do", "", True, True),
+            ("done", "wont_do", "", True, True),
+            ("wont_do", "blocked", "user_acceptance", False, True),
+            ("blocked", "blocked", "user_acceptance", False, True),
+            ("done", "blocked", "external", False, False),
+            ("done", "blocked", "", False, False),
+            ("done", "open", "user_acceptance", False, False),
+            ("done", "in_progress", "", False, False),
+            ("done", "unknown", "", False, False),
+        ):
+            with self.subTest(first=first, last=last, reason=reason):
+                p.add_issue(1, status=first, extra="blocked_reason: user_acceptance\n")
+                p.add_issue(2, status=last, extra=f"blocked_reason: {reason}\n")
+                report, valid = p.audit("BUNDLE-01")
+                self.assertTrue(valid)
+                self.assertIs(report["bundle"]["complete"], complete)
+                self.assertIs(report["bundle"]["ready_for_handoff"], candidate)
+                self.assertEqual(report["bundles_complete"], int(complete))
+                self.assertEqual(report["bundles_ready_for_handoff"], int(candidate))
+                self.assertEqual(len(report["incomplete_bundles"]), 2 - int(complete))
+                self.assertEqual(len(report["acceptance_queue"]),
+                                 (first == "blocked") + (last == "blocked" and reason == "user_acceptance"))
+                downstream, _ = p.audit("BUNDLE-02")
+                self.assertIs(downstream["bundle"]["has_ready"], last == "done")
+                overall, _ = p.audit(details=True)
+                self.assertEqual(overall["details"]["bundles"][0],
+                                 {k: v for k, v in report["bundle"].items() if k != "path"})
+                self.assertEqual(report["bundle"]["acceptance_queue"], overall["acceptance_queue"])
+                generated = audit_bundle.render_generated(overall)
+                self.assertIn(f"完了 {int(complete)}・引き渡し候補 {int(candidate)}", generated)
+                self.assertEqual("BUNDLE-01" in generated, not complete)
+                if not complete:
+                    row = next(line for line in generated.splitlines() if line.startswith("| BUNDLE-01 "))
+                    self.assertIn(f"| {'はい' if candidate else 'いいえ'} |", row)
+                self.assertEqual(generated.count("手順未記録"), len(report["acceptance_queue"]))
+
+    def test_invalid_membership_never_allows_handoff(self):
+        p = self.project
+        p.add_issue(1, status="done")
+        for members in ([], [1, 2], [1, 1], [1]):
+            p.add_bundle(1, members)
+            if members == [1]:
+                p.add_bundle(2, [1])
+            report, valid = p.audit("BUNDLE-01")
+            self.assertFalse(valid)
+            self.assertFalse(report["bundle"]["complete"])
+            self.assertFalse(report["bundle"]["ready_for_handoff"])
+            self.assertEqual(report["bundles_ready_for_handoff"], 0)
 
     def test_dependency_boundary_is_numeric_inclusive_and_opt_in(self):
         p = self.project
@@ -333,6 +389,50 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(result["bundle"]["next_ready"], "ISSUE-0003")
         self.assertEqual(result["next_ready_bundle"], "BUNDLE-01")
 
+    def test_detail_rows_keep_unassigned_and_unresolved_references(self):
+        p = self.project
+        p.add_issue(1, depends=[9], extra="source: old plan.md#anchor\n")
+        drive = "Z:"
+        p.add_issue(2, extra=f"source:\n  - synthetic.md\n  - /private/hidden.md\n  - {drive}/hidden.md\n")
+        p.add_bundle(1, [1])
+        report, valid = p.audit(details=True)
+        self.assertFalse(valid)
+        one, two = report["details"]["issues"]
+        self.assertEqual(one["source"], ["old plan.md#anchor"])
+        self.assertEqual(one["unmet_dependency_reasons"], {"ISSUE-0009": "missing"})
+        self.assertEqual(two["bundles"], [])
+        self.assertFalse(two["ready"])
+        self.assertEqual(two["source"], ["synthetic.md"])
+        self.assertNotIn("hidden", str(report["details"]))
+
+    def test_missing_title_does_not_export_a_log_heading(self):
+        p = self.project
+        p.add_issue(1, status="blocked", extra="blocked_reason: user_acceptance\n# private metadata\n")
+        p.add_bundle(1, [1])
+        path = p.issues / "ISSUE-0001.md"
+        metadata = path.read_text(encoding="utf-8").split("# ISSUE")[0]
+        path.write_text(metadata + "~~~\n# private example\n~~~\n## Notes\n~~~\n# private log\n~~~\n"
+                        "# private output\n", encoding="utf-8")
+        report, valid = p.audit(details=True)
+        self.assertTrue(valid)
+        self.assertEqual(report["details"]["issues"][0]["title"], "")
+        self.assertNotIn("private", str(report["acceptance_queue"]))
+        self.assertNotIn("private", audit_bundle.render_generated(report))
+
+    def test_confirmation_never_pairs_a_retry_with_an_old_result(self):
+        p = self.project
+        p.add_issue(1, status="blocked", extra="blocked_reason: user_acceptance\n")
+        p.add_bundle(1, [1])
+        path = p.issues / "ISSUE-0001.md"
+        with path.open("a", encoding="utf-8") as file:
+            file.write("\n## Notes\n- 確認手順: old\n- 期待値: old\n### 再確認\n- 確認手順：再試行\n")
+        report, valid = p.audit(details=True)
+        self.assertTrue(valid)
+        row = report["details"]["issues"][0]
+        self.assertEqual(row["confirmation_steps"], "再試行")
+        self.assertIsNone(row["expected_result"])
+        self.assertIn("期待結果未記録", audit_bundle.render_generated(report))
+
     def test_blocked_inventory_and_acceptance_queue(self):
         p = self.project
         p.add_issue(1, status="blocked", extra="blocked_reason: user_acceptance\n", updated="2026-10-01")
@@ -482,6 +582,67 @@ class MasterGenerationTest(unittest.TestCase):
         )
         return result.returncode, json.loads(result.stdout)
 
+    def test_details_are_opt_in_read_only_and_share_the_selected_view(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Project(Path(tmp), doc="docs")
+            p.add_issue(1, status="wont_do", extra="priority: A\nsource:\n  - 'plan a.md#1'\n  - b.md\n")
+            p.add_issue(2, status="blocked", extra=(
+                "blocked_reason: user_acceptance\npriority: B\nsource: [\"plan, c.md\", 'd.md#section']\n"))
+            p.add_issue(3, depends=[1, 2])
+            p.add_bundle(1, [1])
+            p.add_bundle(2, [2, 3], risk="storage")
+            with (p.issues / "bundles/BUNDLE-02-synthetic.md").open("a", encoding="utf-8") as file:
+                file.write("\n## 目的\n\n確認を\n分離する\n\nprivate log\n## Handoff\nprivate log\n")
+            with (p.issues / "ISSUE-0002.md").open("a", encoding="utf-8") as file:
+                file.write("\n- 確認手順: private log\n## Notes\n### 記録\n- 確認手順: 操作する\n"
+                           "- 期待結果: 表示される\n- private log\n~~~\n- 確認手順: private log\n~~~\n"
+                           "<!-- - 期待結果: private log -->\n## Other\n- 確認手順: private log\n")
+            master = p.issues / "MASTER-IMPLEMENTATION.md"
+            before = master.read_bytes()
+            code, plain = self.run_cli(tmp)
+            self.assertEqual(code, 0)
+            self.assertNotIn("details", plain)
+            self.assertNotIn("操作する", str(plain))
+            code, report = self.run_cli(tmp, "--bundle", "BUNDLE-02", "--details")
+            self.assertEqual(code, 0)
+            self.assertEqual(master.read_bytes(), before)
+            self.assertEqual(plain, {k: v for k, v in report.items() if k not in ("details", "bundle")})
+            self.assertNotIn("private log", str(report))
+            first, second = report["details"]["bundles"]
+            self.assertTrue(first["complete"])
+            self.assertEqual(second, {k: v for k, v in report["bundle"].items() if k != "path"})
+            self.assertEqual(second["purpose"], "確認を 分離する")
+            self.assertEqual(second["risk"], ["storage"])
+            self.assertEqual(second["acceptance_queue"], plain["acceptance_queue"])
+            self.assertEqual([b["id"] for b in plain["incomplete_bundles"]], ["BUNDLE-02"])
+            one, two, three = report["details"]["issues"]
+            self.assertEqual(one["source"], ["plan a.md#1", "b.md"])
+            self.assertEqual(two["source"], ["plan, c.md", "d.md#section"])
+            self.assertEqual(two["priority"], "B")
+            self.assertEqual(two["bundles"], ["BUNDLE-02"])
+            self.assertEqual(two["confirmation_steps"], "操作する")
+            self.assertEqual(two["expected_result"], "表示される")
+            self.assertIsNone(three["confirmation_steps"])
+            self.assertEqual(three["depends_on"], ["ISSUE-0001", "ISSUE-0002"])
+            self.assertEqual(three["unmet_dependency_reasons"],
+                             {"ISSUE-0001": "wont_do", "ISSUE-0002": "user_acceptance"})
+
+    def test_update_master_preserves_mixed_line_endings_outside_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Project(Path(tmp))
+            master = p.issues / "MASTER-IMPLEMENTATION.md"
+            prefix = b"# Synthetic\n\r\n" + audit_bundle.GENERATED_START.encode() + b"\r\n"
+            suffix = audit_bundle.GENERATED_END.encode() + b"\nkeep\r\nend"
+            master.write_bytes(prefix + b"old\n" + suffix)
+            for changed in (True, False):
+                code, report = self.run_cli(tmp, "--update-master")
+                self.assertEqual(code, 0)
+                self.assertIs(report["master_updated"], changed)
+                raw = master.read_bytes()
+                self.assertTrue(raw.startswith(prefix))
+                self.assertTrue(raw.endswith(suffix))
+                self.assertNotIn(b"\n", raw[len(prefix):-len(suffix)].replace(b"\r\n", b""))
+
     def test_update_master_is_idempotent_and_refuses_on_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Project(Path(tmp))
@@ -501,6 +662,17 @@ class MasterGenerationTest(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertFalse(report["master_updated"])
             self.assertEqual((p.issues / "MASTER-IMPLEMENTATION.md").read_text(encoding="utf-8"), master)
+
+    def test_ambiguous_markers_are_rejected_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Project(Path(tmp))
+            master = p.issues / "MASTER-IMPLEMENTATION.md"
+            before = (MARKERS * 2).encode()
+            master.write_bytes(before)
+            code, report = self.run_cli(tmp, "--update-master")
+            self.assertEqual(code, 2)
+            self.assertIn("ambiguous", str(report["errors"]))
+            self.assertEqual(master.read_bytes(), before)
 
     def test_missing_markers_is_error(self):
         with tempfile.TemporaryDirectory() as tmp:

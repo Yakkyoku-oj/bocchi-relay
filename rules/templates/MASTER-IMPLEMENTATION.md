@@ -22,7 +22,7 @@
 2. Bundle は Issue の実装順序、Entry Conditions、Exit Conditions、handoff を定義する。
 3. 着手時は対象 Issue だけを `in_progress` にし、検証結果を Notes に要点と証拠パスで追記する。
 4. Issue 本文・Notes・`issues/history/` は追記のみとする。Master の「現在位置」と生成領域は置き換えて更新し、経緯を Master に書かない。
-5. 1 Bundle の完了ごとに commit する。既定ブランチへの push と取り込みは、利用者の「取り込んでOK」の後だけ行う。
+5. 引き渡し候補の Bundle は検証と必要な独立照合を経て引き渡し時に commit する。既定ブランチへの push と取り込みは、利用者の「取り込んでOK」の後だけ行う。取り込み許可と受入結果は別に記録する。
 6. 実装と自動回帰が終わり、利用者の実機・実サイト確認だけが残る Issue は `status: blocked`・`blocked_reason: user_acceptance` とし、Notes に確認手順と期待結果を書く。
 7. 件数と一覧は手で書かず、監査スクリプトの `--update-master` で生成する。
 

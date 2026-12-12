@@ -39,11 +39,15 @@ The helper may create only missing paths below the selected root:
 - `issues/TEMPLATE.md`
 - `issues/MASTER-IMPLEMENTATION.md` (rules v1 layout: current position, common rules, generated region)
 - `issues/governance.json` (rules version, default branch, regression commands, thresholds)
-- `issues/bundles/` and an initial Bundle only when at least one valid Issue exists and no Bundle file exists
+- `issues/bundles/` and an initial Bundle only when exactly one valid Issue exists and no Bundle file exists
 
 Existing README, template, Master, Issue, or Bundle files are compared with the proposed content. Identical files are reported as preserved; differing files are reported as conflicts and block `--apply`. The helper never silently merges or overwrites documents.
 
 If no Issue exists, the helper creates the Master and shared templates but defers the initial Bundle until an Issue is created. This keeps the output compatible with Bundle membership audits, which require every Bundle member to be a real Issue.
+
+An empty new backlog enables `require_depends_on_from_issue` and `require_risk_from_bundle` from 1. Existing Issues and pre-v1 migrations do not get these thresholds automatically. For an existing backlog, inspect warnings before opting in from future numbers. Never reset existing settings.
+
+Treat `depends_on: []` and `Risk: なし` as decisions to confirm against the source and scope before applying. If the proposed initial Bundle needs risk categories, prepare its explicit membership and Risk line first and repeat the dry run. If multiple Issues are unassigned, agree on grouping and assign each Issue exactly once in an Issues section before retrying. Do not put every Issue in one Bundle by default. Migration also stops on unresolved membership.
 
 ## Verification and handoff
 

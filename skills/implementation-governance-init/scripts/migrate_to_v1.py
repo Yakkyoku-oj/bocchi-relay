@@ -18,8 +18,10 @@ from pathlib import Path
 
 from initialize_governance import (
     DEFAULT_NEXT_STEP,
+    check_membership,
     detect_default_branch,
     governance_content,
+    load_issues,
     master_content,
     project_name,
     resolve_document_root,
@@ -136,6 +138,9 @@ def build_plan(project_root: Path, document_root: Path, arguments: argparse.Name
         conflicts.append(f"already migrated; refusing to overwrite: {governance}")
     if GENERATED_START in raw_master:
         conflicts.append(f"Master already has the v1 generated region: {master}")
+    if not conflicts:
+        issues = load_issues(issue_directory, conflicts)
+        check_membership(issues, sorted((issue_directory / "bundles").glob("BUNDLE-*.md")), conflicts)
     if history.exists() and not history.is_file():
         conflicts.append(f"history path is not a regular file: {history}")
     if MIGRATION_HEADING in raw_history:

@@ -81,6 +81,8 @@ class MigrateTest(unittest.TestCase):
         self.assertEqual(code, 0, report)
         governance = json.loads((self.issues / "governance.json").read_text(encoding="utf-8"))
         self.assertEqual(governance["rules_version"], "1")
+        self.assertNotIn("require_depends_on_from_issue", governance)
+        self.assertNotIn("require_risk_from_bundle", governance)
         self.assertEqual(governance["default_branch"], "master")
         self.assertEqual(governance["regression"], ["make test", "make build"])
         master = self.master.read_text(encoding="utf-8")
@@ -146,6 +148,19 @@ class MigrateTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("already migrated", "\n".join(report["conflicts"]))
         self.assertEqual(self.master.read_bytes(), before)
+
+    def test_unassigned_issue_stops_migration_before_writes(self):
+        original = self.master.read_bytes()
+        (self.issues / "ISSUE-0002.md").write_text(
+            self.issue_text.replace("ISSUE-0001", "ISSUE-0002"), encoding="utf-8"
+        )
+        for args in ((), ("--apply",)):
+            code, report = self.migrate(*args)
+            self.assertEqual(code, 2)
+            self.assertIn("ISSUE-0002", str(report["conflicts"]))
+            self.assertEqual(self.master.read_bytes(), original)
+            self.assertFalse((self.issues / "governance.json").exists())
+            self.assertFalse((self.issues / "history").exists())
 
     def test_missing_master_is_conflict(self):
         self.master.unlink()
