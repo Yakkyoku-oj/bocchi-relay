@@ -1,5 +1,10 @@
 # 変更履歴
 
+## 1.2.1 - 2026-12-13
+
+- [起票前の確認](skills/document-issue-manager/references/boundary-review.md)に、異なる規模の要望を分ける判断、原文からの反証、中断後に再確認する範囲を追加しました。既存の台帳・CLI・JSON形式は変わりません。
+- 1.2.0からこの変更だけを適用する場合は、同期先を確認し `python -B scripts/sync_skills.py --target codex --skill document-issue-manager --diff` で確認した範囲を同期します。復旧には同期時の同スキルの退避版を使います。
+
 ## 1.2.0 - 2026-12-13
 
 配布版を 1.1.0 から更新しました。運用規則は v1（`"rules_version": "1"`）を維持します。既存台帳の一括移行や採番のやり直しは不要です。[導入と復元](README.md#110-からの更新)と[互換性の確認結果](tests/compatibility.md)を参照してください。

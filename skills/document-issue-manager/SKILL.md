@@ -28,7 +28,7 @@ Use only the selected root for `planning/`, `issues/`, and `changelogs/`. Never 
 3. Keep `<doc-root>/changelogs/` out of task discovery unless the user explicitly asks to mine changelogs.
 4. For authorized Issue creation, create missing `<doc-root>/issues/README.md` and `<doc-root>/issues/TEMPLATE.md` as needed. Keep discovery read-only unless a review file was requested.
 5. Extract implementation-sized tasks, not broad research themes. A good issue has one owner, one area, clear source links, and concrete done criteria.
-6. Review candidate evidence before issuing work. For a large authorized backlog, save a review file under `<doc-root>/issues/_candidates/` first.
+6. Review candidate evidence before issuing work. For mixed scopes, bulk issuance, splits or merges, apply the [boundary review](references/boundary-review.md) before assigning IDs. For a large authorized backlog, save the decisions under `<doc-root>/issues/_candidates/` first.
 7. When the user approves or scope is clearly limited, create `ISSUE-0001.md`, `ISSUE-0002.md`, etc. using the next available numeric id.
 8. Preserve existing issue files; do not renumber them.
 9. Update status in-place when requested instead of deleting issue files.
@@ -71,4 +71,5 @@ When a review file is requested, omit `--read-only`. The existing `scan --docume
 - Do not create duplicate issues for the same task. Search existing `<doc-root>/issues/ISSUE-*.md` first.
 - Keep issue text concise. Link back to source documents instead of copying long sections.
 - If a task is too broad, split it into implementation-sized issues and keep the source theme as context.
+- Check a failure that would pass the proposed criteria against the original request. Preserve exceptions, prohibitions and release conditions. Never use the previous item's length or a count quota to choose the next boundary.
 - If the user asks to commit or publish after creating issues, review the diff and stage only the intended issue/document files.

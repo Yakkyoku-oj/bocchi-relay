@@ -116,6 +116,36 @@ class ScanTest(unittest.TestCase):
                 "sources": [{"source": row["source"], "fingerprint": row["fingerprint"]} for row in rows],
                 "issues": list(issues)}
 
+    def test_mixed_scope_reorder_resume_and_missing_exception(self):
+        path = "planning/change.md"
+        header = "# 更新\n| 対象 | 受入条件 |\n| --- | --- |\n"
+        rows = ["| 案内 | 最終ページの本文を確認する |",
+                "| 保存 | 旧版を表示する。不明形式は上書きしない |",
+                "| 書出し | 提供元の許可まで保留する |"]
+        self.put(path, header + "\n".join(rows))
+        link, save, export = self.scan()["candidates"]
+        for i in range(1, 4):
+            self.put(f"issues/ISSUE-{i:04d}.md", f"# Task {i}\n")
+        accepted = [self.entry(link, issues=["ISSUE-0001"]),
+                    self.entry(save, number=2, issues=["ISSUE-0002", "ISSUE-0003"])]
+        self.mapping(*accepted)
+        self.put(path, header + "\n".join(reversed(rows)))
+        before = self.snapshot()
+        pending, resumed, small = self.scan()["candidates"]
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(pending["state"], "undecided")
+        self.assertEqual(resumed["requirements"], ["REQ-02"])
+        self.assertEqual(resumed["acceptance"], ["旧版を表示する。不明形式は上書きしない"])
+        self.assertEqual(small["requirements"], ["REQ-01"])
+        self.mapping(*accepted, self.entry(export, number=3, decision="deferred"))
+        self.put(path, header + "\n".join(rows).replace("。不明形式は上書きしない", ""))
+        before = self.snapshot()
+        report = self.scan()
+        self.assertEqual(self.snapshot(), before)
+        states = {item["id"]: item["state"] for item in report["requirements"]}
+        self.assertEqual(states, {"REQ-01": "issued", "REQ-02": "recheck", "REQ-03": "deferred"})
+        self.assertEqual(report["candidates"][1]["state"], "undecided")
+
     def test_review_survives_move_same_day_and_preserves_history(self):
         plan = "# 保存\n- 選択する\n"
         self.put("a.md", plan)

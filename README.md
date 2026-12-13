@@ -2,9 +2,11 @@
 
 個人開発プロジェクトで、ローカル Markdown の Issue／Bundle を正本にしてエージェント（Codex、Claude Code）に実装ループを回させるためのスキルと運用ルール。
 
-配布版 **1.2.0** ／ 運用規則 **v1** ／ Python 3.10 以上と Git。[変更履歴](CHANGELOG.md)・[互換性の確認結果](tests/compatibility.md)
+配布版 **1.2.1** ／ 運用規則 **v1** ／ Python 3.10 以上と Git。[変更履歴](CHANGELOG.md)・[互換性の確認結果](tests/compatibility.md)
 
 ## 運用フロー
+
+複数の要望をまとめて起票するときは、[原文と検収単位の照合](skills/document-issue-manager/references/boundary-review.md)で、各条件をどの作業で確かめ、どこまで一緒に引き渡すかを確認します。
 
 | # | 担当 | 工程 | スキル |
 |---|---|---|---|

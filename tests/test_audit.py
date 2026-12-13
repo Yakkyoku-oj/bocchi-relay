@@ -73,6 +73,28 @@ class AuditTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_regrouping_keeps_hold_local_and_independent_work_ready(self):
+        p = self.project
+        p.add_issue(1, status="blocked", extra="blocked_reason: decision\n")
+        p.add_issue(2, depends=[1])
+        p.add_issue(3)
+        p.add_issue(4, depends=[3])
+        p.add_issue(5)
+        p.add_bundle(1, [1, 2])
+        for reader, editor in [([3, 5], [4]), ([3], [4, 5])]:
+            with self.subTest(reader=reader, editor=editor):
+                p.add_bundle(2, reader)
+                p.add_bundle(3, editor)
+                report, ok = p.audit(details=True)
+                self.assertTrue(ok, report["errors"])
+                self.assertEqual(report["next_ready_bundle"], "BUNDLE-02")
+                items = {i["id"]: i for i in report["details"]["issues"]}
+                self.assertEqual({k for k, v in items.items() if v["ready"]},
+                                 {"ISSUE-0003", "ISSUE-0005"})
+                self.assertEqual(items["ISSUE-0002"]["unmet_dependencies"], ["ISSUE-0001"])
+                self.assertEqual(items["ISSUE-0004"]["unmet_dependencies"], ["ISSUE-0003"])
+                self.assertTrue(all(len(i["bundles"]) == 1 for i in items.values()))
+
     def test_handoff_is_a_status_candidate_only(self):
         p = self.project
         p.add_bundle(1, [1, 2])
