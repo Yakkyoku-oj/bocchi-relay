@@ -71,6 +71,35 @@ class GitWorkflowTest(unittest.TestCase):
         self.git("commit", "-qm", "docs: record proposal", "--only", "--", PLAN, LOG)
         return self.git("rev-parse", "HEAD")
 
+    def test_private_email_replacement_preserves_evidence_but_blocks_push(self):
+        backup = str(self.root.parent / "private.bundle")
+        self.git("bundle", "create", backup, "trunk")
+        restored = str(self.root.parent / "restored")
+        self.git("clone", "-q", "-b", "trunk", backup, restored)
+        self.assertEqual(self.git("-C", restored, "rev-parse", "HEAD"), self.base)
+        for args in (("rev-list", "--objects", "trunk"), ("ls-tree", "-r", "trunk")):
+            self.assertEqual(self.git("-C", restored, *args), self.git(*args))
+        self.root = Path(restored)
+        self.git("fsck", "--full")
+        self.git("config", "user.name", "Synthetic")
+
+        # Rebuild only the synthetic root in isolation, without moving trunk.
+        def record(rev):
+            return self.git("show", "-s", "--format=%T%n%P%n%an <%ae> %ai%n%cn <%ce> %ci%n%B", rev)
+
+        original = record(self.base)
+        public = "1+synthetic@users.noreply.github.com"
+        self.env.update(GIT_AUTHOR_EMAIL=public, GIT_COMMITTER_EMAIL=public,
+                        GIT_AUTHOR_DATE=self.git("show", "-s", "--format=%ai", self.base),
+                        GIT_COMMITTER_DATE=self.git("show", "-s", "--format=%ci", self.base))
+        candidate = self.git("commit-tree", "HEAD^{tree}", "-m", "base")
+        self.assertEqual(record(candidate), original.replace("synthetic@example.org", public))
+        self.git("switch", "-q", "-c", "candidate", candidate)
+        result = self.check("--remote-tip", self.base, "--approved", candidate,
+                            branch="candidate", code=2)
+        self.assertEqual(result["result"], "blocked")
+        self.assertEqual(self.remote_tip(), self.base)
+
     def test_distributed_checks_are_identical(self):
         self.assertEqual(CHECK.read_bytes(), PUBLISH_CHECK.read_bytes())
 

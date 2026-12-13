@@ -6,7 +6,7 @@
 
 - Current Bundle: `未選択`
 - Current Issue: `なし`
-- 次の作業: 新しい要件があれば、候補を確認してから Issue と Bundle を登録する。
+- 次の作業: BUNDLE-08 と BUNDLE-09 の送信範囲と承認を確認する。公開前には既存履歴の個人情報を別途確認する。
 
 ## ドキュメントルート
 
@@ -30,8 +30,8 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 23件（done 23）
-- Bundle: 8件（完了 8・引き渡し候補 8）
+- Issue: 25件（done 25）
+- Bundle: 9件（完了 9・引き渡し候補 9）
 - 次の ready Bundle: なし
 
 ### 利用者の確認キュー

@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -38,6 +39,22 @@ class CheckPublicTest(unittest.TestCase):
 
     def test_forbidden_terms_from_config(self):
         self.assertEqual(self.rules("the SecretProject plan", ["secretproject"]), {"forbidden-term"})
+
+    def test_approved_notice_is_limited_to_this_license(self):
+        notice = check_public.PUBLIC_NOTICE
+        name = notice.split()[-1]
+        path = self.root / "LICENSE"
+        path.write_text("MIT License\n\n" + notice + "\n", encoding="utf-8")
+        self.assertTrue(check_public.scan(self.root, [name]))
+        with patch.object(check_public, "REPO_ROOT", self.root):
+            self.assertEqual(check_public.scan(self.root, [name]), [])
+            self.assertTrue(check_public.scan(self.root, [name], explicit=(name,)))
+            lower = name.lower()
+            self.assertTrue(check_public.scan(self.root, [name, lower], explicit=(lower,)))
+            self.assertTrue(check_public.scan(self.root, ["Copyright"]))
+            self.assertTrue(self.rules(notice, [name]))
+            path.write_text("MIT License\n\n" + notice + " extra\n", encoding="utf-8")
+            self.assertIn("LICENSE", {f["file"] for f in check_public.scan(self.root, [name])})
 
     def test_allow_marker(self):
         self.assertEqual(self.rules(WIN_HOME + "  public-check: allow"), set())

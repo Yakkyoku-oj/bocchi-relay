@@ -42,7 +42,10 @@ def candidate_files(root: Path) -> list[Path]:
         return [p for p in root.rglob("*") if p.is_file() and ".git" not in p.relative_to(root).parts]
 
 
-def scan(root: Path, forbidden: list[str]) -> list[dict[str, object]]:
+PUBLIC_NOTICE = "Copyright (c) 2026 Yakkyoku-oj"  # public-check: allow
+
+
+def scan(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) -> list[dict[str, object]]:
     literal_rules = [(term, re.compile(re.escape(term), re.IGNORECASE)) for term in forbidden if term.strip()]
     findings: list[dict[str, object]] = []
     for path in candidate_files(root):
@@ -62,6 +65,11 @@ def scan(root: Path, forbidden: list[str]) -> list[dict[str, object]]:
                         continue
                     findings.append({"file": rel, "line": number, "rule": rule, "match": match.group(0)})
             for term, pattern in literal_rules:
+                # Only the approved notice in this distribution, never an explicit CLI ban.
+                if (root == REPO_ROOT and rel == "LICENSE" and number == 3
+                        and line == PUBLIC_NOTICE and term not in explicit
+                        and term.casefold() in PUBLIC_NOTICE.split()[-1].casefold()):
+                    continue
                 if pattern.search(line):
                     findings.append({"file": rel, "line": number, "rule": "forbidden-term", "match": term})
         for term, pattern in literal_rules:
@@ -76,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--forbid", action="append", default=[], help="extra forbidden term (repeatable)")
     args = parser.parse_args(argv)
     forbidden = list(load_config().get("public_check", {}).get("forbidden", [])) + args.forbid
-    findings = scan(args.root.resolve(), forbidden)
+    findings = scan(args.root.resolve(), forbidden, explicit=tuple(args.forbid))
     print(json.dumps({"root": "<repository>" if args.root.resolve() == REPO_ROOT else str(args.root),
                       "forbidden_terms": len(forbidden), "findings": findings}, ensure_ascii=False, indent=2))
     return 1 if findings else 0
