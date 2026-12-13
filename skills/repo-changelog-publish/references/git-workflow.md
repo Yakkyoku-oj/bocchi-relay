@@ -52,6 +52,14 @@ Agent: <codex | claude>
 
 1 Bundle につき1 commit を基本とする。取り込み後の修正・受入記録は対象の Bundle ID を含めて別に扱う。
 
+## メールアドレスの保護
+
+Bundle 内外で次の確認を行う。個人メール、未確認のアドレス、検査不能があれば操作を止める。検出した個人メールを報告や台帳に転記しない。
+
+- commit 直前に同じ環境で `git var GIT_AUTHOR_IDENT` と `git var GIT_COMMITTER_IDENT` の両方を確認する。GitHub では本人の設定画面で確認した noreply を使う。他のサービスでは公開用と確認した匿名アドレスを使う。承認された設定変更は `git config --local user.email "<公開用アドレス>"` に限定し、再確認する。環境変数や引数による上書き、本文の署名・共同作成者欄も調べる。
+- commit 直後に `git show -s --format="%H %ae %ce%n%B" HEAD` で実際の記録を照合する。不一致なら push を止める。無断で amend しない。
+- push 前は `git log --format="%H %ae %ce%n%B" <確認済みの基点>..<送信先端>` で全送信分を検査する。初回公開や公開範囲変更時は公開する各 ref の全履歴を基点なしで調べる。第三者の情報も確認し、不明なら送信・公開を保留する。設定変更や .mailmap では元の記録は消えない。
+
 ## commit 前の検査
 
 1. 変更前に `git rev-parse --show-toplevel` と `git status --short --branch --untracked-files=all` で信頼状態、正本、現在のブランチを確認する。失敗、所有権の疑義、ブランチ不一致、未解決の競合があれば該当操作を停止する。信頼設定を一括で緩めない。

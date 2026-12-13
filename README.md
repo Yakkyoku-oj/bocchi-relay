@@ -112,6 +112,8 @@ python scripts/sync_skills.py --target all --apply  # Codex と Claude Code の�
 
 ## 公開前の検査
 
+ファイル検査とは別に、[メールアドレスの保護](rules/git-workflow.md#メールアドレスの保護) に従って commit 前後と push 前に作成者・コミッター・本文を確認する。GitHub 用の noreply は各自のリポジトリ設定に保存する。公開範囲の変更前には既存履歴も確認する。
+
 ```sh
 python scripts/check_public.py
 python -B -m unittest discover -s tests
