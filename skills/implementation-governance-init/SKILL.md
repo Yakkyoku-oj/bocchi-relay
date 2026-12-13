@@ -5,6 +5,8 @@ description: "Initialize missing local Issue, Bundle, and Master governance, or 
 
 # Implementation Governance Init
 
+Offer repository-local email protection (recommended, optional) and independent GPG signing during setup. Refer interested users to git-privacy-signing. Initialization never changes Git identity, keys, history or remote settings. If the optional skill is absent, report the option without attempting a migration.
+
 Initialize the minimum local implementation-governance structure for a project. This skill only prepares governance documents; it does not implement Issues or execute a Bundle.
 
 ## Root resolution

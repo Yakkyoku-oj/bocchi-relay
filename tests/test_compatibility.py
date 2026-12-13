@@ -193,6 +193,18 @@ class CompatibilityTest(unittest.TestCase):
         self.assertEqual(git(self.repo, "rev-parse", "HEAD"), tip)
         self.assertEqual(git(self.repo, "ls-files", "--stage"), index)
 
+    def test_standalone_privacy_install(self):
+        name = "git-privacy-signing"
+        self.sync("--skill", name, "--apply")
+        self.assertEqual([p.name for p in self.dest.iterdir()], [name])
+        for rule in ("git-privacy-signing.md", "git-workflow.md"):
+            self.assertEqual((self.dest / name / "references" / rule).read_bytes(),
+                             (ROOT / "rules" / rule).read_bytes())
+        for script in ("inspect_identity.py", "verify_history.py", "check_migration.py"):
+            self.assertTrue((self.dest / name / "scripts" / script).is_file())
+        self.assertEqual(self.cli(name + "/scripts/verify_history.py", "--repo", ".",
+                                  "--old", "bad", "--new", "bad", code=2), {"history_matches": False})
+
     def test_single_then_full_install_and_rollback(self):
         p = Project(self.repo)
         p.add_issue(1)
@@ -219,7 +231,7 @@ class CompatibilityTest(unittest.TestCase):
             (skill / "SKILL.md").write_bytes(b"synthetic prior version\n")
             originals[skill.name] = snapshot(skill)
         planned = self.sync("--diff")["targets"][0]["skills"]
-        self.assertEqual(len(planned), 4)
+        self.assertEqual(len(planned), 5)
         for entry in planned:
             self.assertEqual(entry["state"], "update")
             self.assertEqual(entry["changed"], ["SKILL.md"])

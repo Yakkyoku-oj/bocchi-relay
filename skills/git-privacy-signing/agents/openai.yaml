@@ -1,0 +1,4 @@
+interface:
+  display_name: "Git Privacy and Signing"
+  short_description: "Check commit email privacy and guide signed history migration"
+  default_prompt: "Use $git-privacy-signing to inspect this repository's commit identity without changing it."

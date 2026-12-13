@@ -5,6 +5,8 @@ description: "Execute or continue a requested local implementation Bundle govern
 
 # Execute Implementation Bundle
 
+Apply the [identity policy](references/git-workflow.md#メールアドレスの保護) before and after commits and before pushing. Respect a confirmed repository-specific email choice and optional signing. This skill never force-pushes. A separate, explicitly requested migration belongs to git-privacy-signing. Never invoke it as a retry or infer permission from integration approval.
+
 Implement one requested Bundle at a time, using its member Issues as the requirement and status source. This skill owns v1 verification, handoff, changelog, scoped commit, integration and re-audit. Do not call the publication skill to repeat a Bundle step.
 
 An audit, review or candidate discussion stays read-only. Route requested issuance to `document-issue-manager`. Do not infer implementation or publication from issuance. Explicit publication of eligible work outside a Bundle belongs to `repo-changelog-publish`.

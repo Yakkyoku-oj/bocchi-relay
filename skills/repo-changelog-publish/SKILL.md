@@ -5,6 +5,8 @@ description: "Record eligible non-Bundle documents or fixes in the dated changel
 
 # Repo Changelog Publish
 
+Apply the [identity policy](references/git-workflow.md#メールアドレスの保護) before and after commits and before pushing. Respect a confirmed repository-specific email choice and optional signing. This skill never force-pushes. A separate, explicitly requested migration belongs to git-privacy-signing. Never invoke it as a retry or infer permission from integration approval.
+
 Use this skill only for eligible changes outside a Bundle. Audits, candidate discussions, document drafting and reviews do not trigger logging or Git writes. Route issuance to `document-issue-manager`. In v1, `execute-implementation-bundle` owns Bundle verification, history, changelog, scoped commit, integration and re-audit. Never repeat a Bundle commit or push it through this skill, even after integration approval.
 
 ## Mandatory repository preflight

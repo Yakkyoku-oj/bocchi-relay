@@ -6,7 +6,7 @@
 
 - Current Bundle: `未選択`
 - Current Issue: `なし`
-- 次の作業: [BUNDLE-10](bundles/BUNDLE-10-email-signing.md) の実装依頼後に着手条件を確認する。取り込み後に [BUNDLE-11](bundles/BUNDLE-11-repository-privacy.md) で実環境への適用を扱う。
+- 次の作業: BUNDLE-10 の取り込み後、実環境への適用依頼を受けて [BUNDLE-11](bundles/BUNDLE-11-repository-privacy.md) の着手条件を確認する。
 
 ## ドキュメントルート
 
@@ -30,15 +30,14 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 35件（open 10・done 25）
-- Bundle: 11件（完了 9・引き渡し候補 9）
-- 次の ready Bundle: BUNDLE-10
+- Issue: 35件（open 5・done 30）
+- Bundle: 11件（完了 10・引き渡し候補 10）
+- 次の ready Bundle: BUNDLE-11
 
 ### 未完了 Bundle
 
 | Bundle | 完了／所属 | 引き渡し候補 | リスク区分 |
 |---|---|---|---|
-| BUNDLE-10 メール保護の選択と GPG 署名・履歴移行 | 0/5 | いいえ | data-migration, recovery, permission |
 | BUNDLE-11 このリポジトリのメール保護・GPG 署名と main の履歴移行 | 0/5 | いいえ | data-migration, storage, recovery, permission |
 
 ### 利用者の確認キュー

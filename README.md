@@ -62,7 +62,7 @@ python -B skills/repo-changelog-publish/scripts/generate_dashboard.py --repo "..
 
 既存の設定と台帳をそのまま使えます。配布版は [VERSION](VERSION) で管理します。プロジェクト側の `<doc-root>/issues/governance.json` は `"rules_version": "1"` を維持します。設定ファイルのない pre-v1 では自動 commit・push を行いません。v1 への移行は希望する場合に限り、[移行手順](skills/implementation-governance-init/SKILL.md)で別途実施します。
 
-1. 作業を止め、利用中の4スキルを管理マーカーごと、利用者設定と併せてリポジトリ外へ退避します。同期先が複数ある場合は環境別に保存します。
+1. 作業を止め、利用中のスキルを管理マーカーごと、利用者設定と併せてリポジトリ外へ退避します。同期先が複数ある場合は環境別に保存します。
 2. 正本ルートで次の2つを実行します。1つ目は利用先の台帳を読み取り専用で監査し、2つ目は Codex への同期予定を表示します。利用先のパスと対象環境は必要に応じて置き換えます。
 
    ```sh
@@ -110,9 +110,26 @@ python scripts/sync_skills.py --target all --apply  # Codex と Claude Code の�
 
 同期したスキルには `.bocchi-for-loop.json`（出所と版）が置かれる。この印がない同名スキルは「管理外」として扱い、`--adopt` なしでは変更しない。上書きする前に、設定のバックアップ先へ複製する。同期先・バックアップ先がこのリポジトリ内を指す場合は停止する。
 
+## コミットのメール保護と署名
+
+[git-privacy-signing](skills/git-privacy-signing/SKILL.md) は5番目のスキルです。単体導入の確認には `python -B scripts/sync_skills.py --target codex --skill git-privacy-signing --diff` を使います。全件同期でも追加されます。適用を希望する場合だけ、差分確認後に同じ対象で `--diff` を `--apply` に替えます。旧構成に戻す際は新設分を管理マーカーとともに別途退避し、既存分は更新前の一式を復元します。台帳の移行は不要です。
+
+例として「メールの公開状態を確認して」と依頼すると読み取りだけを行います。鍵の設定や履歴置換には個別の依頼が必要です。専用スキルを導入しなくても通常の commit と push は継続できます。
+
+**メール保護を推奨します。** 未選択なら保護を維持します。GPG 署名はメール保護とは独立して選べます。
+
+| 希望 | 手順 |
+|---|---|
+| 今後のメールを保護する | GitHub の Settings → Emails で Keep my email addresses private を選び、表示された noreply を `git config --local user.email "<noreply>"` に設定します。 |
+| 保護しない | このリポジトリで本人が公開を認める値を明示し、同じコマンドで設定します。クローンにも記録が残ります。ファイル・本文・第三者の検査は継続します。 |
+| 後から変更・署名する | [メールと署名の設定](rules/git-privacy-signing.md#初期設定) をやり直します。通常の新規コミットに履歴置換は不要です。 |
+| 過去分も修正する | 設定だけでは旧履歴は変わりません。[退避と履歴移行](rules/git-privacy-signing.md#過去の履歴) で対象を確認します。 |
+
+アカウント全体の設定とローカル設定は別です。GitHub の [Block command line pushes that expose my email](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/blocking-command-line-pushes-that-expose-your-personal-email-address) は直近のコミットの作者メールを調べるため、全履歴の検査も必要です。拒否時に自動解除しません。
+
 ## 公開前の検査
 
-過去の個人情報を修正するときは [履歴修正の条件](rules/git-workflow.md#個人情報を保護するための履歴修正) を確認する。明示的な依頼と復元確認が必要で、問題の再現や解決経路に影響する変更、強制送信は認めない。
+過去の個人情報を修正するときは [履歴修正の条件](rules/git-workflow.md#個人情報を保護するための履歴修正) を確認する。通常の送信で分岐したら停止する。メール保護・署名移行のためのリモート置換は専用スキルで復元確認と個別承認を経た場合だけ許可する。
 
 ファイル検査とは別に、[メールアドレスの保護](rules/git-workflow.md#メールアドレスの保護) に従って commit 前後と push 前に作成者・コミッター・本文を確認する。GitHub 用の noreply は各自のリポジトリ設定に保存する。公開範囲の変更前には既存履歴も確認する。
 

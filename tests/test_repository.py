@@ -15,7 +15,8 @@ import initialize_governance  # noqa: E402
 class RepositoryTest(unittest.TestCase):
     def test_every_skill_has_valid_frontmatter(self):
         names = [p.name for p in SKILLS.iterdir() if p.is_dir()]
-        self.assertEqual(len(names), 4)
+        self.assertEqual(len(names), 5)
+        self.assertIn("git-privacy-signing", names)
         for name in names:
             text = (SKILLS / name / "SKILL.md").read_text(encoding="utf-8")
             match = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
