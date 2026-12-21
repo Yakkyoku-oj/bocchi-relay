@@ -6,7 +6,7 @@
 
 - Current Bundle: `未選択`
 - Current Issue: `なし`
-- 次の作業: BUNDLE-10 の取り込み後、実環境への適用依頼を受けて [BUNDLE-11](bundles/BUNDLE-11-repository-privacy.md) の着手条件を確認する。
+- 次の作業: [BUNDLE-11](bundles/BUNDLE-11-repository-privacy.md) の取り込み承認後に通常 push と署名を確認する。公開前の最終監査と公開設定の変更は別途扱う。
 
 ## ドキュメントルート
 
@@ -30,15 +30,9 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 37件（open 5・done 32）
-- Bundle: 12件（完了 11・引き渡し候補 11）
-- 次の ready Bundle: BUNDLE-11
-
-### 未完了 Bundle
-
-| Bundle | 完了／所属 | 引き渡し候補 | リスク区分 |
-|---|---|---|---|
-| BUNDLE-11 このリポジトリのメール保護・GPG 署名と main の履歴移行 | 0/5 | いいえ | data-migration, storage, recovery, permission |
+- Issue: 37件（done 37）
+- Bundle: 12件（完了 12・引き渡し候補 12）
+- 次の ready Bundle: なし
 
 ### 利用者の確認キュー
 
