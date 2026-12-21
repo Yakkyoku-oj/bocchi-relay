@@ -1,4 +1,4 @@
-# bocchi-for-loop マスター実装指示書
+# ぼっち Relay マスター実装指示書
 
 この文書は現在位置・共通規則・状況（自動生成）だけを置き、1万字以内に保つ。過去の経緯は `documents/issues/history/YYYY-MM.md` に追記する。
 
@@ -6,7 +6,7 @@
 
 - Current Bundle: `未選択`
 - Current Issue: `なし`
-- 次の作業: [BUNDLE-11](bundles/BUNDLE-11-repository-privacy.md) の取り込み承認後に通常 push と署名を確認する。公開前の最終監査と公開設定の変更は別途扱う。
+- 次の作業: [BUNDLE-13](bundles/BUNDLE-13-private-migration.md#handoff) の取り込み承認後に通常 push と公開前の再検査を行う。公開には別途承認を得る。
 
 ## ドキュメントルート
 
@@ -30,8 +30,8 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 37件（done 37）
-- Bundle: 12件（完了 12・引き渡し候補 12）
+- Issue: 43件（done 43）
+- Bundle: 13件（完了 13・引き渡し候補 13）
 - 次の ready Bundle: なし
 
 ### 利用者の確認キュー

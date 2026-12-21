@@ -6,8 +6,10 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import bocchi_config  # noqa: E402
 import sync_skills  # noqa: E402
 
 
@@ -33,6 +35,25 @@ class SyncSkillsTest(unittest.TestCase):
 
     def states(self, report):
         return {s["name"]: s["state"] for s in report["targets"][0]["skills"]}
+
+    def test_rebrand_reads_existing_config_and_updates_managed_skill(self):
+        home = Path(self.tmp.name)
+        config = home / ".config/bocchi-for-loop/config.json"
+        config.parent.mkdir(parents=True)
+        config.write_text('{"sync": {"backup_dir": "legacy"}}', encoding="utf-8")
+        with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home)):
+            os.environ.pop("BOCCHI_CONFIG")
+            self.assertEqual(bocchi_config.load_config()["sync"]["backup_dir"], "legacy")
+
+        skill = self.dest / "repo-changelog-publish"
+        skill.mkdir(parents=True)
+        (skill / ".bocchi-for-loop.json").write_text(
+            '{"source":"bocchi-for-loop","version":"previous"}', encoding="utf-8")
+        (skill / "SKILL.md").write_text("previous", encoding="utf-8")
+        code, report = run(*self.common, "--apply")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.states(report)["repo-changelog-publish"], "update")
+        self.assertIn("ぼっち Relay", (skill / "scripts/dashboard.html").read_text(encoding="utf-8"))
 
     def test_dry_run_writes_nothing(self):
         code, report = run(*self.common)

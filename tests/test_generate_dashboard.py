@@ -257,6 +257,16 @@ class DashboardTest(unittest.TestCase):
             self.cli("--output", str(target), success=False)
             self.assertEqual(target.read_bytes() if target.exists() else None, before)
 
+    def test_rebrand_regenerates_legacy_dashboard(self):
+        self.sample()
+        marker = "<!doctype html>\n<!-- bocchi-for-loop dashboard -->\n"
+        self.write("dashboard/index.html", marker + "<html>old</html>")
+        self.cli()
+        html = self.output.read_text(encoding="utf-8")
+        self.assertTrue(html.startswith(marker))
+        self.assertIn("<title>開発状況 | ぼっち Relay</title>", html)
+        self.assertRegex(html, r"</svg>\s*ぼっち Relay\s*</div>")
+
     def test_offline_views_preserve_relationships_in_one_file(self):
         self.sample()
         self.cli()

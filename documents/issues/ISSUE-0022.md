@@ -42,3 +42,4 @@ VERSION、CHANGELOG.md、README.md、config.example.json と最終検査。配�
 - 一時領域で実際の 1.1.0（`d9eefc4`）から 1.2.0 の4スキルに更新し、旧版一式と設定例を復元。管理マーカーを含むファイル、旧設定、監査結果が更新前と一致し、合成台帳に変化なし。
 - 更新後の `python -B -m unittest discover -s tests` は119件合格、`python -B scripts/check_public.py` は検出0件。`python -B scripts/sync_skills.py --target codex --diff` は4スキルで追加13・変更13・削除0。対象別の追加／変更は起票2／3、実行5／5、初期化1／3、公開5／2。
 - [確認表](../../tests/compatibility.md) に判断と未検証範囲を記録。利用者確認待ち0件。実環境への同期、実データの移行、push・公開は行っていない。リスク宣言は有効な「なし」で、変更範囲は試験・説明・版情報のため独立照合の対象外。
+- 2026-12-21 [履歴移行に伴う参照訂正](ISSUE-0038.md)　更新・復元試験の基点（1.1.0）は署名済み履歴の `b895d36427ab` を参照する。旧版とのツリー一致を確認した。

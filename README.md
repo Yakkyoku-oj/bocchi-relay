@@ -1,6 +1,10 @@
-# bocchi-for-loop
+# ぼっち Relay
 
-個人開発プロジェクトで、ローカル Markdown の Issue／Bundle を正本にしてエージェント（Codex、Claude Code）に実装ループを回させるためのスキルと運用ルール。
+**ひとり開発を、チームプレイに。**
+
+ぼっち Relay（ぼっちリレー、英語名 Bocchi Relay）は、個人開発で Codex や Claude Code に実装・検証・レビューを引き継ぐためのスキルと運用ルールです。作業内容と進捗はローカルの Markdown で管理します。
+
+配布リポジトリ名は `bocchi-relay` です。旧版から更新する場合も、設定ディレクトリ `~/.config/bocchi-for-loop/` や同期管理ファイル `.bocchi-for-loop.json` の名前はそのまま使えます。`BOCCHI_CONFIG` で指定した設定先の変更も不要です。
 
 配布版 **1.2.1** ／ 運用規則 **v1** ／ Python 3.10 以上と Git。[変更履歴](CHANGELOG.md)・[互換性の確認結果](tests/compatibility.md)
 

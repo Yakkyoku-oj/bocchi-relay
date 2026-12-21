@@ -41,3 +41,4 @@ tests/ の全体回帰、手順確認表、規則の複製と雛形の一致検�
 - `tests/test_compatibility.py` の5件と [互換性確認表](../../tests/compatibility.md) で旧構成、新規、必須化の境界、文書ルート、単体・一括配布を照合。1.1.0 の `d9eefc4` と同じ合成入力で既存 CLI・JSON のキーと型を確認。規則の複製と4雛形は配布・初期化後もバイト単位で一致した。
 - 合成環境で旧版4スキル・設定の復元後に旧版の監査結果と台帳が元のままのことを確認した。`python -B tests/baseline_cases.py` は5件とも修正目標に一致し、未承認の先行commitを含む例は送信停止と判定した。
 - Python 3.10.8 で `python -B -m unittest discover -s tests` は変更前114件、追加後119件合格。`python -B scripts/check_public.py` は検出0件。`python -B scripts/sync_skills.py --target codex --diff` は4スキルで追加13・変更13・削除0。実環境への適用・外部送信なし。
+- 2026-12-21 [履歴移行に伴う参照訂正](ISSUE-0038.md)　既存 CLI と JSON の比較元（1.1.0）は署名済み履歴の `b895d36427ab` を参照する。旧版とのツリー一致を確認した。

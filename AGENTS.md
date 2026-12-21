@@ -1,4 +1,4 @@
-# bocchi-for-loop 作業ガイド
+# ぼっち Relay 作業ガイド
 
 このリポジトリは、ローカルの Markdown で Issue と Bundle を管理するスキルと運用規則の配布元です。この製品自身の開発には [運用規則 v1](rules/README.md) と [プロジェクト設定](documents/issues/governance.json) を使います。返答、計画、報告は原則として日本語で行います。
 
