@@ -51,8 +51,14 @@ class RegressionWorkflowTest(unittest.TestCase):
                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CEILING_DIRECTORIES=tmp)
             env.pop("BASH_ENV", None)
             env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
-            for fail_tests, finding in ((False, False), (True, False), (False, True), (True, True)):
-                with self.subTest(fail_tests=fail_tests, finding=finding):
+            for fail_tests, finding, unreadable, path_finding in (
+                (False, False, False, False), (True, False, False, False),
+                (False, True, False, False), (True, True, False, False),
+                (False, False, True, False), (False, True, True, False),
+                (False, False, False, True), (False, False, True, True),
+            ):
+                with self.subTest(fail_tests=fail_tests, finding=finding, unreadable=unreadable,
+                                  path_finding=path_finding):
                     (root / "tests/test_sample.py").write_text(
                         "import unittest\nprint('synthetic-output')\n"
                         "class Sample(unittest.TestCase):\n"
@@ -60,7 +66,11 @@ class RegressionWorkflowTest(unittest.TestCase):
                         encoding="utf-8")
                     value = "synthetic" + "@" + "mail.test.invalid" if finding else "clean"
                     (root / "sample.txt").write_text(value, encoding="utf-8")
-                    for command, expected in zip(COMMANDS, (fail_tests, finding)):
+                    filename = "sample" + "@" + "mail.test.invalid" if path_finding else "encoding.txt"
+                    sample = root / filename
+                    sample.write_bytes(b"\xff" if unreadable else b"clean")
+                    public_exit = 1 if finding or path_finding else 2 if unreadable else 0
+                    for command, expected in zip(COMMANDS, (fail_tests, public_exit)):
                         step = command + " > /dev/null 2>&1"
                         self.assertIn("run: " + step + "\n", WORKFLOW)
                         result = subprocess.run(
@@ -68,3 +78,4 @@ class RegressionWorkflowTest(unittest.TestCase):
                             cwd=root, env=env, capture_output=True)
                         self.assertEqual(result.returncode, int(expected), command)
                         self.assertEqual((result.stdout, result.stderr), (b"", b""))
+                    sample.unlink()

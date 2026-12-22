@@ -4,7 +4,7 @@
 Built-in rules catch personal home-directory paths, drive-letter absolute paths and
 e-mail addresses. Project names and user names are never written in this repository;
 list them in the user config (`public_check.forbidden`) or pass `--forbid`.
-Run this before every commit. Exit code 0 means no findings.
+Exit 0 for a complete check without findings, 1 for findings, 2 for an incomplete check alone.
 """
 
 from __future__ import annotations
@@ -12,9 +12,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
+import stat
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -29,18 +32,61 @@ BUILTIN_RULES = {
 }
 ALLOWED_EMAIL = re.compile(r"@(?:example\.(?:com|org|net)|users\.noreply\.github\.com)$", re.IGNORECASE)
 ALLOW_MARKER = "public-check: allow"
+IMAGE_HEADERS = {
+    ".png": (b"\x89PNG\r\n\x1a\n",),
+    ".jpg": (b"\xff\xd8\xff",),
+    ".jpeg": (b"\xff\xd8\xff",),
+    ".gif": (b"GIF87a", b"GIF89a"),
+}
+
+
+def linked(info: os.stat_result) -> bool:
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def tree_files(directory: Path) -> Iterator[Path]:
+    # Outside Git, propagate directory errors instead of silently omitting a subtree.
+    for path in directory.iterdir():
+        if path.name == ".git":
+            continue
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode) and not linked(info):
+            yield from tree_files(path)
+        else:
+            yield path
 
 
 def candidate_files(root: Path) -> list[Path]:
     """Files git would track (tracked + untracked, honoring .gitignore)."""
     try:
-        output = subprocess.run(
+        result = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
             check=True, capture_output=True,
-        ).stdout.decode("utf-8")
-        return [root / name for name in output.split("\0") if name]
+        )
     except (OSError, subprocess.CalledProcessError):
-        return [p for p in root.rglob("*") if p.is_file() and ".git" not in p.relative_to(root).parts]
+        if any(os.path.lexists(parent / ".git") for parent in (root, *root.parents)):
+            raise
+        return sorted(tree_files(root), key=lambda p: p.as_posix())
+    if result.stderr:
+        raise OSError("Git reported a problem listing candidates")
+    names = result.stdout.decode("utf-8").split("\0")
+    return [root / name for name in sorted(set(names)) if name]
+
+
+def read_candidate(root: Path, path: Path) -> bytes:
+    # A tracked directory may have been replaced by a link in the working tree.
+    # Inspect directories from the root down, before touching their children.
+    current = root
+    for part in path.relative_to(root).parts[:-1]:
+        current /= part
+        if linked(current.lstat()):
+            raise OSError("linked path")
+    info = path.lstat()
+    if linked(info) or not stat.S_ISREG(info.st_mode):
+        raise OSError("not a regular file")
+    return path.read_bytes()
 
 
 def approved_holder(root: Path, path: Path, lines: list[str]) -> tuple[int, int] | None:
@@ -67,17 +113,51 @@ def approved_holder(root: Path, path: Path, lines: list[str]) -> tuple[int, int]
     return number, match.start(1)
 
 
-def scan(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) -> list[dict[str, object]]:
+def scan_report(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) -> dict:
     literal_rules = [(term, re.compile(re.escape(term), re.IGNORECASE)) for term in forbidden if term.strip()]
     findings: list[dict[str, object]] = []
-    for path in candidate_files(root):
-        if not path.is_file():
-            continue
+    coverage = {"total": 0, "checked": 0, "excluded": 0, "failed": 0}
+    diagnostics = []
+    report = {"findings": findings, "coverage": coverage, "diagnostics": diagnostics,
+              "enumeration_complete": True}
+    try:
+        paths = candidate_files(root)
+    except (OSError, subprocess.CalledProcessError, UnicodeError):
+        report["enumeration_complete"] = False
+        diagnostics.append({"reason": "enumeration"})
+        return report
+    coverage["total"] = len(paths)
+    for index, path in enumerate(paths, 1):
         rel = path.relative_to(root).as_posix()
+        # Path rules apply even when the contents are excluded or unreadable.
+        # Avoid repeating a sensitive path in any finding for the same file.
+        path_rules = ["email-in-path" for hit in BUILTIN_RULES["email"].finditer(rel)
+                      if not ALLOWED_EMAIL.search(hit.group())]
+        path_rules.extend("forbidden-term-in-path" for _, pattern in literal_rules if pattern.search(rel))
+        label = f"<candidate:{index}>" if path_rules else rel
+        for rule in path_rules:
+            findings.append({"file": label, "line": 0, "rule": rule, "match": "<redacted>"})
         try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-        except (UnicodeDecodeError, OSError):
+            data = read_candidate(root, path)
+        except OSError as exc:
+            coverage["failed"] += 1
+            reason = "missing" if isinstance(exc, FileNotFoundError) else "unreadable"
+            diagnostics.append({"candidate": index, "reason": reason})
             continue
+        if data.startswith(IMAGE_HEADERS.get(path.suffix.lower(), ())):
+            coverage["excluded"] += 1
+            diagnostics.append({"candidate": index, "reason": "image"})
+            continue
+        try:
+            text = data.decode("utf-8")
+            if "\0" in text:
+                raise ValueError("unexpected NUL")
+        except ValueError:
+            coverage["failed"] += 1
+            diagnostics.append({"candidate": index, "reason": "unsupported_content"})
+            continue
+        coverage["checked"] += 1
+        lines = text.splitlines()
         holder = approved_holder(root, path, lines)
         for number, line in enumerate(lines, start=1):
             # The distribution license uses only the pinned, holder-only exception.
@@ -87,7 +167,7 @@ def scan(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) ->
                 for match in pattern.finditer(line):
                     if rule == "email" and ALLOWED_EMAIL.search(match.group(0)):
                         continue
-                    findings.append({"file": rel, "line": number, "rule": rule, "match": match.group(0)})
+                    findings.append({"file": label, "line": number, "rule": rule, "match": match.group(0)})
             for term, pattern in literal_rules:
                 hit = pattern.search(line)
                 if not hit:
@@ -95,11 +175,13 @@ def scan(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) ->
                 # A term also present before the holder must still be reported.
                 if holder and number == holder[0] and hit.start() >= holder[1] and term not in explicit:
                     continue
-                findings.append({"file": rel, "line": number, "rule": "forbidden-term", "match": term})
-        for term, pattern in literal_rules:
-            if pattern.search(rel):
-                findings.append({"file": rel, "line": 0, "rule": "forbidden-term-in-path", "match": term})
-    return findings
+                findings.append({"file": label, "line": number, "rule": "forbidden-term", "match": term})
+    return report
+
+
+def scan(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) -> list[dict[str, object]]:
+    """Compatibility view for callers interested only in matches. Use scan_report for coverage."""
+    return scan_report(root, forbidden, explicit=explicit)["findings"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -108,10 +190,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--forbid", action="append", default=[], help="extra forbidden term (repeatable)")
     args = parser.parse_args(argv)
     forbidden = list(load_config().get("public_check", {}).get("forbidden", [])) + args.forbid
-    findings = scan(args.root.resolve(), forbidden, explicit=tuple(args.forbid))
+    report = scan_report(args.root.resolve(), forbidden, explicit=tuple(args.forbid))
     print(json.dumps({"root": "<repository>" if args.root.resolve() == REPO_ROOT else str(args.root),
-                      "forbidden_terms": len(forbidden), "findings": findings}, ensure_ascii=False, indent=2))
-    return 1 if findings else 0
+                      "forbidden_terms": len(forbidden), **report}, ensure_ascii=False, indent=2))
+    if report["findings"]:
+        return 1
+    return 2 if report["coverage"]["failed"] or not report["enumeration_complete"] else 0
 
 
 if __name__ == "__main__":

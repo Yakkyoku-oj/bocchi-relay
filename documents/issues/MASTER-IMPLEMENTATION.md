@@ -6,7 +6,7 @@
 
 - Current Bundle: `未選択`
 - Current Issue: `なし`
-- 次の作業: [BUNDLE-20](bundles/BUNDLE-20-readme-clarity.md#handoff) の取り込み承認後に通常 push と再監査を行う。
+- 次の作業: [再監査後の改善計画](_candidates/review-post-bundle20.md) を参照し、実行依頼時に対象 Bundle の着手条件と最新の監査結果を確認する。
 
 ## ドキュメントルート
 
@@ -30,8 +30,8 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 55件（done 55）
-- Bundle: 20件（完了 20・引き渡し候補 20）
+- Issue: 57件（done 57）
+- Bundle: 21件（完了 21・引き渡し候補 21）
 - 次の ready Bundle: なし
 
 ### 利用者の確認キュー

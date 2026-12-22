@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
 import unittest
@@ -23,11 +24,73 @@ class CheckPublicTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        os.environ["BOCCHI_CONFIG"] = str(self.root / "missing.json")
+        config = patch.object(check_public, "load_config", return_value={})
+        config.start()
+        self.addCleanup(config.stop)
 
     def tearDown(self):
-        os.environ.pop("BOCCHI_CONFIG", None)
         self.tmp.cleanup()
+
+    def run_cli(self, *args):
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            code = check_public.main(["--root", str(self.root), *args])
+        return code, json.loads(buffer.getvalue())
+
+    def test_coverage_and_exit_precedence(self):
+        (self.root / "empty.txt").touch()
+        (self.root / "clean.txt").write_text("日本語", encoding="utf-8")
+        (self.root / "image.png").write_bytes(b"\x89PNG\r\n\x1a\n...")
+        code, report = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertEqual(report["coverage"], dict(total=3, checked=2, excluded=1, failed=0))
+        self.assertEqual(report["diagnostics"], [{"candidate": 3, "reason": "image"}])
+        (self.root / "legacy.txt").write_bytes("日本語".encode("cp932"))
+        (self.root / "other.bin").write_bytes(b"a\0b")
+        code, report = self.run_cli()
+        self.assertEqual((code, report["findings"]), (2, []))
+        self.assertEqual(report["coverage"], dict(total=5, checked=2, excluded=1, failed=2))
+        self.assertNotIn("legacy.txt", json.dumps(report["diagnostics"]))
+        (self.root / "text.jpg").write_text(MAIL, encoding="utf-8")
+        code, report = self.run_cli()
+        self.assertEqual((code, report["findings"][0]["rule"]), (1, "email"))
+        self.assertEqual(report["coverage"], dict(total=6, checked=3, excluded=1, failed=2))
+
+    def test_missing_and_read_error_are_reported_without_details(self):
+        for exc, reason in [(PermissionError("sensitive"), "unreadable"),
+                            (FileNotFoundError("sensitive"), "missing")]:
+            with self.subTest(reason=reason), patch.object(
+                    check_public, "candidate_files", return_value=[self.root / "private.txt"]), patch.object(
+                    check_public, "read_candidate", side_effect=exc):
+                code, report = self.run_cli()
+                self.assertEqual(code, 2)
+                self.assertEqual(report["coverage"], dict(total=1, checked=0, excluded=0, failed=1))
+                self.assertEqual(report["diagnostics"], [{"candidate": 1, "reason": reason}])
+                self.assertNotIn("sensitive", json.dumps(report))
+
+    def test_enumeration_failure_is_not_an_empty_success(self):
+        with patch.object(check_public, "candidate_files", side_effect=PermissionError("private")):
+            code, report = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertFalse(report["enumeration_complete"])
+        self.assertEqual(report["diagnostics"], [{"reason": "enumeration"}])
+        self.assertEqual(report["coverage"]["total"], 0)
+
+    def test_linked_parent_is_not_followed(self):
+        with tempfile.TemporaryDirectory() as other:
+            (Path(other) / "sample").write_text(MAIL, encoding="utf-8")
+            try:
+                (self.root / "linked").symlink_to(other, target_is_directory=True)
+            except OSError:
+                # Windows may require elevated rights to create a directory link.
+                with patch.object(Path, "lstat", return_value=os.stat_result((stat.S_IFLNK,) + (0,) * 9)), \
+                        patch.object(Path, "read_bytes", side_effect=AssertionError("followed link")):
+                    with self.assertRaisesRegex(OSError, "linked path"):
+                        check_public.read_candidate(self.root, self.root / "linked/sample")
+                return
+            with patch.object(check_public, "candidate_files", return_value=[self.root / "linked/sample"]):
+                code, report = self.run_cli()
+            self.assertEqual((code, report["findings"], report["coverage"]["failed"]), (2, [], 1))
 
     def rules(self, text, forbidden=()):
         (self.root / "f.md").write_text(text, encoding="utf-8")
@@ -37,6 +100,66 @@ class CheckPublicTest(unittest.TestCase):
         self.assertIn("windows-user-path", self.rules(WIN_HOME))
         self.assertIn("unix-home-path", self.rules(UNIX_HOME))
         self.assertIn("email", self.rules(MAIL))
+
+    def test_path_findings_survive_excluded_and_unreadable_contents(self):
+        parent = self.root / MAIL
+        parent.mkdir()
+        for filename, data, outcome in [
+                ("Private.txt", b"clean", "checked"), ("Private.md", b"", "checked"),
+                ("Private.png", b"\x89PNG\r\n\x1a\n...", "excluded"),
+                ("Private.bin", b"\xff", "failed")]:
+            with self.subTest(outcome=outcome, name=filename):
+                path = parent / filename
+                path.write_bytes(data)
+                code, report = self.run_cli("--forbid", "private")
+                self.assertEqual(code, 1)
+                self.assertEqual(report["coverage"][outcome], 1)
+                self.assertEqual(report["coverage"]["total"], 1)
+                self.assertEqual([f["rule"] for f in report["findings"]],
+                                 ["email-in-path", "forbidden-term-in-path"])
+                for hit in report["findings"]:
+                    self.assertEqual((hit["line"], hit["file"], hit["match"]),
+                                     (0, "<candidate:1>", "<redacted>"))
+                self.assertNotIn(MAIL, json.dumps(report))
+                self.assertNotIn(filename, json.dumps(report))
+                path.unlink()
+
+    def test_filename_only_and_multiple_matches_with_content(self):
+        name = MAIL + ".txt"
+        path = self.root / name
+        path.write_text(check_public.ALLOW_MARKER + "\n" + UNIX_HOME, encoding="utf-8")
+        with patch.object(check_public, "load_config", return_value={"public_check": {"forbidden": ["someone"]}}):
+            code, report = self.run_cli("--forbid", "test.org")
+        self.assertEqual(code, 1)
+        hits = report["findings"]
+        self.assertEqual([h["line"] for h in hits], [0, 0, 0, 2, 2])
+        self.assertEqual({h["file"] for h in hits}, {"<candidate:1>"})
+        self.assertNotIn(MAIL, json.dumps(report))
+        with patch.object(check_public, "read_candidate", side_effect=PermissionError()):
+            code, report = self.run_cli()
+        self.assertEqual((code, report["coverage"]["failed"]), (1, 1))
+        self.assertEqual([h["rule"] for h in report["findings"]], ["email-in-path"])
+
+    def test_path_allowlist_requires_an_exact_domain(self):
+        for domain in ("example.com", "example.NET", "example.org", "users.noreply.github.com"):
+            path = self.root / ("user" + "@" + domain)
+            path.touch()
+            self.assertEqual(self.run_cli()[0], 0)
+            self.assertEqual(self.run_cli("--forbid", "user")[0], 1)
+            path = path.rename(path.with_suffix(path.suffix + ".extra"))
+            self.assertEqual(self.run_cli()[0], 1)
+            path.unlink()
+
+    def test_path_rules_do_not_inherit_license_exception(self):
+        notice = "Copyright (c) 2030 LICENSE"
+        self.approve(notice)
+        (self.root / "LICENSE").write_text("MIT License\n" + notice, encoding="utf-8")
+        with patch.object(check_public, "REPO_ROOT", self.root):
+            hits = check_public.scan(self.root, ["LICENSE"])
+        self.assertEqual([hit for hit in hits if hit["file"] == "<candidate:1>" and hit["line"] == 0],
+                         [{"file": "<candidate:1>", "line": 0, "rule": "forbidden-term-in-path",
+                           "match": "<redacted>"}])
+        self.assertFalse(any(h["line"] == 2 for h in hits))
 
     def test_placeholders_and_relative_paths_pass(self):
         text = "<skill-dir>/scripts/x.py ~/.codex/skills /home/<name> noreply@example.com"
@@ -128,7 +251,11 @@ class CheckPublicTest(unittest.TestCase):
 
         with patch.object(check_public, "REPO_ROOT", self.root), patch.object(
                 check_public, "load_config", return_value=config):
-            self.assertEqual(run(), (0, {"root": "<repository>", "forbidden_terms": 1, "findings": []}))
+            code, report = run()
+            self.assertEqual((code, report["root"], report["forbidden_terms"], report["findings"]),
+                             (0, "<repository>", 1, []))
+            self.assertTrue(report["enumeration_complete"])
+            self.assertEqual(report["coverage"], dict(total=2, checked=2, excluded=0, failed=0))
             with tempfile.TemporaryDirectory() as other:
                 (Path(other) / "LICENSE").write_bytes((self.root / "LICENSE").read_bytes())
                 code, report = run("--root", other)
