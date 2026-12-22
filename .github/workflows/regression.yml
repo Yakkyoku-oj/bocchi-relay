@@ -1,0 +1,41 @@
+name: Regression
+
+'on': push
+
+permissions:
+  contents: read
+
+env:
+  BOCCHI_CONFIG: /dev/null
+
+# Keep both checks independent. Never print findings or test fixture values.
+jobs:
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Run test suite
+        shell: bash
+        run: python -B -m unittest discover -s tests > /dev/null 2>&1
+
+  public-check:
+    name: Public check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check files for publication
+        shell: bash
+        run: python -B scripts/check_public.py > /dev/null 2>&1
