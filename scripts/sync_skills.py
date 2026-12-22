@@ -14,7 +14,9 @@ import argparse
 import datetime as dt
 import difflib
 import json
+import os
 import shutil
+import stat
 import sys
 from pathlib import Path
 
@@ -48,7 +50,8 @@ def read_marker(skill_dir: Path) -> dict | None:
     if not marker.is_file():
         return None
     try:
-        return json.loads(marker.read_text(encoding="utf-8"))
+        data = json.loads(marker.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {"source": "<invalid>"}
     except (OSError, ValueError):
         return {"source": "<unreadable>"}
 
@@ -69,14 +72,45 @@ def text_diff(name: str, rel: str, old: bytes | None, new: bytes | None) -> list
     )
 
 
+def workspace(dest: Path) -> Path:
+    return dest.with_name(f".{dest.name}.bocchi-staging")
+
+
+def linked(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def recovery(work: Path) -> dict:
+    return {"workspace": str(work), "previous": str(work / "previous"),
+            "instructions": "Stop sync, preserve both locations and follow documents/guides/maintenance.md"}
+
+
 def plan_skill(name: str, source: Path, dest_root: Path, version: str, adopt: bool, with_diff: bool) -> dict:
     dest = dest_root / name
-    new = skill_files(source)
     entry: dict[str, object] = {"name": name, "dest": str(dest)}
+    work = workspace(dest)
+    if os.path.lexists(work):
+        entry.update(state="conflict", reason="existing workspace; check recovery before retry",
+                     recovery=recovery(work))
+        return entry
+    if linked(dest):
+        entry.update(state="conflict", reason="linked destination")
+        return entry
     if dest.exists() and not dest.is_dir():
         entry["state"] = "conflict"
         entry["reason"] = "destination exists and is not a directory"
         return entry
+    marker_path = dest / MARKER
+    if linked(marker_path) or (marker_path.exists() and not marker_path.is_file()):
+        entry.update(state="conflict", reason="invalid management marker")
+        return entry
+    new = skill_files(source)
     old = skill_files(dest)
     added = sorted(set(new) - set(old))
     removed = sorted(set(old) - set(new))
@@ -107,24 +141,106 @@ def plan_skill(name: str, source: Path, dest_root: Path, version: str, adopt: bo
     return entry
 
 
-def install(name: str, source: Path, dest_root: Path, version: str, backup_root: Path | None) -> str | None:
+def move_into_empty(src: Path, dest: Path) -> None:
+    # On POSIX rename can silently replace an empty directory.
+    if os.path.lexists(dest):
+        raise FileExistsError(f"destination occupied: {dest}")
+    src.rename(dest)
+
+
+def rollback(dest: Path, work_id: os.stat_result, old_id: os.stat_result | None,
+             new_id: os.stat_result | None) -> str:
+    """Inspect actual paths: an interrupt can arrive just after either rename."""
+    work = workspace(dest)
+    new, previous = work / "new", work / "previous"
+    if not os.path.samestat(work.lstat(), work_id):
+        raise OSError("workspace changed")
+    if new_id and os.path.lexists(dest) and os.path.samestat(dest.lstat(), new_id):
+        move_into_empty(dest, new)
+    result = "failed"
+    if os.path.lexists(previous):
+        if not old_id or not os.path.samestat(previous.lstat(), old_id):
+            raise OSError("unrecognized previous directory")
+        move_into_empty(previous, dest)
+        result = "restored"
+    if old_id and not os.path.samestat(dest.lstat(), old_id):
+        raise OSError("previous installation not in place")
+    if new_id and new.exists() and os.path.samestat(new.lstat(), new_id):
+        shutil.rmtree(new)
+    work.rmdir()
+    return result
+
+
+def install(name: str, source: Path, dest_root: Path, version: str, backup_root: Path | None,
+            *, plan: dict | None = None) -> str | None:
+    """Switch one skill. A surviving workspace blocks automatic retries."""
     dest = dest_root / name
-    backup_path = None
-    if dest.exists() and backup_root is not None:
-        backup_path = backup_root / name
-        shutil.copytree(dest, backup_path, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    work = workspace(dest)
+    new, previous = work / "new", work / "previous"
+    if plan is None:
+        plan = plan_skill(name, source, dest_root, version, False, False)
+    plan["result"] = "failed"
+    state = plan["state"]
+    updating = state != "new"
+    old_id = dest.lstat() if updating else None
+    old_marker = read_marker(dest)
+    current = plan_skill(name, source, dest_root, version, state == "unmanaged-adopt", False)
+    if state not in {"new", "update", "unmanaged-adopt"} or current["state"] != state:
+        raise OSError("destination changed since planning; inspect and replan")
+    expected = {"source": SOURCE_ID, "version": version}
     dest_root.mkdir(parents=True, exist_ok=True)
-    staging = dest_root / f".{name}.bocchi-staging"
-    if staging.exists():
-        shutil.rmtree(staging)
-    shutil.copytree(source, staging, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
-    (staging / MARKER).write_text(
-        json.dumps({"source": SOURCE_ID, "version": version}, indent=2) + "\n", encoding="utf-8"
-    )
-    if dest.exists():
-        shutil.rmtree(dest)
-    staging.rename(dest)
-    return str(backup_path) if backup_path else None
+    work.mkdir()  # Exclusive claim. Never clean up a prior attempt or another writer.
+    work_id = work.stat()
+    new_id = None
+    try:
+        if updating:
+            if backup_root is None:
+                raise OSError("an update requires a backup directory")
+            backup = backup_root / name
+            partial = backup_root / f".{name}.partial"
+            shutil.copytree(dest, partial, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            move_into_empty(partial, backup)
+            plan["backup"] = str(backup)
+        new.mkdir()
+        new_id = new.stat()
+        shutil.copytree(source, new, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
+        (new / MARKER).write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
+        contents = skill_files(source)
+        if "SKILL.md" not in contents or skill_files(new) != contents or read_marker(new) != expected:
+            raise OSError("staged skill verification failed")
+        if updating:
+            if (not os.path.samestat(dest.lstat(), old_id) or linked(dest / MARKER)
+                    or read_marker(dest) != old_marker or read_marker(backup) != old_marker
+                    or skill_files(dest) != skill_files(backup)):
+                raise OSError("destination changed during preparation")
+            move_into_empty(dest, previous)
+        move_into_empty(new, dest)
+        if (not os.path.samestat(dest.lstat(), new_id)
+                or skill_files(dest) != contents or read_marker(dest) != expected):
+            raise OSError("installed skill verification failed")
+    except (OSError, KeyboardInterrupt) as failure:
+        try:
+            plan["result"] = rollback(dest, work_id, old_id, new_id)
+        except (OSError, KeyboardInterrupt) as recovery_error:
+            plan.update(result="manual", recovery=recovery(work))
+            raise OSError(f"{failure}; recovery incomplete: {recovery_error}") from failure
+        raise
+
+    # Once verified, a cleanup error must never roll back to a partly removed tree.
+    plan["result"] = "installed"
+    try:
+        if not os.path.samestat(work.lstat(), work_id):
+            raise OSError("workspace changed")
+        if updating:
+            if not os.path.samestat(previous.lstat(), old_id):
+                raise OSError("previous directory changed")
+            shutil.rmtree(previous)
+        work.rmdir()
+    except (OSError, KeyboardInterrupt):
+        plan["recovery"] = recovery(work)
+        raise
+    return plan.get("backup")
 
 
 def resolve_targets(args: argparse.Namespace, config: dict) -> list[tuple[str, Path]]:
@@ -162,36 +278,54 @@ def main(argv: list[str] | None = None) -> int:
         names = [n for n in names if n in args.skill]
 
     backup_base = args.backup_dir or expand(config.get("sync", {}).get("backup_dir", DEFAULT_BACKUP))
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     report: dict[str, object] = {"version": version, "mode": "apply" if args.apply else "dry-run", "targets": [], "errors": []}
     errors: list[str] = report["errors"]  # type: ignore[assignment]
     if is_inside(backup_base, REPO_ROOT):
         errors.append(f"backup directory must be outside the repository: {backup_base}")
 
-    for target, dest_root in resolve_targets(args, config):
+    targets = resolve_targets(args, config)
+    roots = [backup_base, *(path for _, path in targets)]
+    for target, dest_root in targets:
         entry: dict[str, object] = {"target": target, "dest": str(dest_root)}
         report["targets"].append(entry)  # type: ignore[union-attr]
         if is_inside(dest_root, REPO_ROOT):
             errors.append(f"destination must be outside the repository: {dest_root}")
             continue
-        plans = [plan_skill(n, skills_root / n, dest_root, version, args.adopt, args.diff) for n in names]
+        plans = []
+        for name in names:
+            dest = dest_root / name
+            try:
+                if any(is_inside(root, area) for area in (dest, workspace(dest)) for root in roots):
+                    raise OSError("backup or target overlaps an installation or recovery directory")
+                plans.append(plan_skill(name, skills_root / name, dest_root, version, args.adopt, args.diff))
+            except OSError as error:
+                plans.append({"name": name, "dest": str(dest), "state": "conflict", "reason": str(error)})
         entry["skills"] = plans
         blocked = [p for p in plans if p["state"] in {"unmanaged", "conflict"}]
         for plan in blocked:
             errors.append(f"{target}/{plan['name']}: {plan['state']}: {plan.get('reason', '')}")
 
     # Apply only after every target planned cleanly, so a blocked target never leaves a partial sync.
-    if args.apply and not errors:
+    if args.apply and errors:
+        report["mode"] = "blocked"
+    elif args.apply:
         for entry in report["targets"]:  # type: ignore[union-attr]
             dest_root = Path(entry["dest"])
             backup_root = backup_base / stamp / entry["target"]
             for plan in entry["skills"]:
                 if plan["state"] in {"new", "update", "unmanaged-adopt"}:
-                    plan["backup"] = install(str(plan["name"]), skills_root / str(plan["name"]), dest_root, version, backup_root)
-                    plan["result"] = "installed"
-
-    if args.apply and errors:
-        report["mode"] = "blocked"
+                    if errors:
+                        plan["result"] = "not_attempted"
+                        continue
+                    name = plan["name"]
+                    try:
+                        plan["backup"] = install(name, skills_root / name, dest_root, version,
+                                                 backup_root, plan=plan)
+                    except (OSError, KeyboardInterrupt) as error:
+                        plan.setdefault("result", "failed")
+                        errors.append(f"{entry['target']}/{name}: {error or 'interrupted'}")
+                        report["mode"] = "failed"
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 2 if errors else 0
 

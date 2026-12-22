@@ -6,7 +6,7 @@
 
 - Current Bundle: `未選択`
 - Current Issue: `なし`
-- 次の作業: [BUNDLE-15](bundles/BUNDLE-15-simplify-rules.md#handoff) の取り込み承認後に通常 push と再監査を行う。
+- 次の作業: [BUNDLE-16](bundles/BUNDLE-16-sync-recovery.md#handoff) の取り込み承認後に通常 push と再監査を行う。
 
 ## ドキュメントルート
 
@@ -30,8 +30,8 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 49件（done 49）
-- Bundle: 15件（完了 15・引き渡し候補 15）
+- Issue: 50件（done 50）
+- Bundle: 16件（完了 16・引き渡し候補 16）
 - 次の ready Bundle: なし
 
 ### 利用者の確認キュー
