@@ -3,6 +3,7 @@ id: ISSUE-0023
 status: done
 priority: A
 area: operations
+depends_on: []
 source:
   - README.md
 created_at: 2026-12-13
