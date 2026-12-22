@@ -6,6 +6,7 @@
 |---|---|---|---|
 | 1 規則の量と優先度 | 改訂前の読み取り量と判断例を固定し、その基準で統合後の規則を検証する。 | [ISSUE-0048](../ISSUE-0048.md)、[ISSUE-0049](../ISSUE-0049.md) | [BUNDLE-15](../bundles/BUNDLE-15-simplify-rules.md) |
 | 5 同期中の失敗 | 配布内容の共通化とは別に、配置に失敗したときの復旧を扱う。 | [ISSUE-0050](../ISSUE-0050.md) | [BUNDLE-16](../bundles/BUNDLE-16-sync-recovery.md) |
+| 2 複製 | 正本から同じ内容を再生成する作業と、同期先で単独利用できることの確認を分ける。 | [ISSUE-0051](../ISSUE-0051.md)、[ISSUE-0052](../ISSUE-0052.md) | [BUNDLE-17](../bundles/BUNDLE-17-shared-sources.md) |
 
 ## 規則の読み取り
 
@@ -14,3 +15,5 @@
 ## 同期と共通ファイル
 
 [同期処理](../../../scripts/sync_skills.py) の install は退避・新しい内容の準備後、既存ディレクトリを削除してから新しいものを配置する。配置失敗時の復旧を先に検証する。
+
+完全に一致した複製は [規則](../../../rules/README.md) の git-workflow.md、issue-format.md、git-privacy-signing.md、out-of-loop.md と、check_git_scope.py、bocchi_markdown.py の6組。既存の [一致試験](../../../tests/test_repository.py) と [単体配布試験](../../../tests/test_compatibility.py) を維持する。単独インストールと正本上の直接実行があるため、配布先に依存する参照や単純な複製削除は採用しない。

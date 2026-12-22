@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bocchi_config import REPO_ROOT, expand, is_inside, load_config, read_version  # noqa: E402
+from shared_files import shared_bytes  # noqa: E402
 
 MARKER = ".bocchi-for-loop.json"
 SOURCE_ID = "bocchi-for-loop"
@@ -31,18 +32,26 @@ DEFAULT_DIRS = {"codex": "~/.codex/skills", "claude": "~/.claude/skills"}
 DEFAULT_BACKUP = "~/.config/bocchi-for-loop/backups"
 
 
-def skill_files(root: Path) -> dict[str, bytes]:
-    files: dict[str, bytes] = {}
+def skill_files(root: Path, overrides: dict[str, bytes] | None = None) -> dict[str, bytes]:
+    files = dict(overrides or {})
     if not root.is_dir():
         return files
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)
-        if not path.is_file() or rel.as_posix() == MARKER:
+        if not path.is_file() or rel.as_posix() == MARKER or rel.as_posix() in files:
             continue
         if IGNORED_PARTS.intersection(rel.parts) or path.suffix in IGNORED_SUFFIXES:
             continue
         files[rel.as_posix()] = path.read_bytes()
     return files
+
+
+def distribution(root: Path, names: list[str]) -> dict[str, dict[str, bytes]]:
+    """Snapshot once for the plan, diff and verification across all targets."""
+    overrides = {name: {} for name in names}
+    for path, data in shared_bytes(root, names).items():
+        overrides[path.parts[1]][Path(*path.parts[2:]).as_posix()] = data
+    return {name: skill_files(root / "skills" / name, overrides[name]) for name in names}
 
 
 def read_marker(skill_dir: Path) -> dict | None:
@@ -91,7 +100,8 @@ def recovery(work: Path) -> dict:
             "instructions": "Stop sync, preserve both locations and follow documents/guides/maintenance.md"}
 
 
-def plan_skill(name: str, source: Path, dest_root: Path, version: str, adopt: bool, with_diff: bool) -> dict:
+def plan_skill(name: str, new: dict[str, bytes], dest_root: Path, version: str,
+               adopt: bool, with_diff: bool) -> dict:
     dest = dest_root / name
     entry: dict[str, object] = {"name": name, "dest": str(dest)}
     work = workspace(dest)
@@ -110,7 +120,6 @@ def plan_skill(name: str, source: Path, dest_root: Path, version: str, adopt: bo
     if linked(marker_path) or (marker_path.exists() and not marker_path.is_file()):
         entry.update(state="conflict", reason="invalid management marker")
         return entry
-    new = skill_files(source)
     old = skill_files(dest)
     added = sorted(set(new) - set(old))
     removed = sorted(set(old) - set(new))
@@ -172,19 +181,21 @@ def rollback(dest: Path, work_id: os.stat_result, old_id: os.stat_result | None,
 
 
 def install(name: str, source: Path, dest_root: Path, version: str, backup_root: Path | None,
-            *, plan: dict | None = None) -> str | None:
+            *, plan: dict | None = None, contents: dict[str, bytes] | None = None) -> str | None:
     """Switch one skill. A surviving workspace blocks automatic retries."""
     dest = dest_root / name
     work = workspace(dest)
     new, previous = work / "new", work / "previous"
+    if contents is None:
+        contents = distribution(source.parent.parent, [name])[name]
     if plan is None:
-        plan = plan_skill(name, source, dest_root, version, False, False)
+        plan = plan_skill(name, contents, dest_root, version, False, False)
     plan["result"] = "failed"
     state = plan["state"]
     updating = state != "new"
     old_id = dest.lstat() if updating else None
     old_marker = read_marker(dest)
-    current = plan_skill(name, source, dest_root, version, state == "unmanaged-adopt", False)
+    current = plan_skill(name, contents, dest_root, version, state == "unmanaged-adopt", False)
     if state not in {"new", "update", "unmanaged-adopt"} or current["state"] != state:
         raise OSError("destination changed since planning; inspect and replan")
     expected = {"source": SOURCE_ID, "version": version}
@@ -203,10 +214,20 @@ def install(name: str, source: Path, dest_root: Path, version: str, backup_root:
             plan["backup"] = str(backup)
         new.mkdir()
         new_id = new.stat()
-        shutil.copytree(source, new, dirs_exist_ok=True,
+        # Keep file modes and the existing recovery boundary. Never read stale
+        # bundled bytes here. A generated file can also be absent in the checkout.
+        def copy_planned(src, dst):
+            rel = Path(src).relative_to(source).as_posix()
+            if rel in contents:
+                Path(dst).write_bytes(contents[rel])
+                shutil.copymode(src, dst)
+
+        shutil.copytree(source, new, dirs_exist_ok=True, copy_function=copy_planned,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
+        for rel, data in contents.items():
+            if not (new / rel).exists():
+                (new / rel).write_bytes(data)
         (new / MARKER).write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
-        contents = skill_files(source)
         if "SKILL.md" not in contents or skill_files(new) != contents or read_marker(new) != expected:
             raise OSError("staged skill verification failed")
         if updating:
@@ -285,6 +306,11 @@ def main(argv: list[str] | None = None) -> int:
         errors.append(f"backup directory must be outside the repository: {backup_base}")
 
     targets = resolve_targets(args, config)
+    try:
+        packages = distribution(REPO_ROOT, names)
+    except (OSError, ValueError) as error:
+        errors.append(f"cannot prepare skill files: {error}")
+        targets = []
     roots = [backup_base, *(path for _, path in targets)]
     for target, dest_root in targets:
         entry: dict[str, object] = {"target": target, "dest": str(dest_root)}
@@ -298,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 if any(is_inside(root, area) for area in (dest, workspace(dest)) for root in roots):
                     raise OSError("backup or target overlaps an installation or recovery directory")
-                plans.append(plan_skill(name, skills_root / name, dest_root, version, args.adopt, args.diff))
+                plans.append(plan_skill(name, packages[name], dest_root, version, args.adopt, args.diff))
             except OSError as error:
                 plans.append({"name": name, "dest": str(dest), "state": "conflict", "reason": str(error)})
         entry["skills"] = plans
@@ -321,7 +347,7 @@ def main(argv: list[str] | None = None) -> int:
                     name = plan["name"]
                     try:
                         plan["backup"] = install(name, skills_root / name, dest_root, version,
-                                                 backup_root, plan=plan)
+                                                 backup_root, plan=plan, contents=packages[name])
                     except (OSError, KeyboardInterrupt) as error:
                         plan.setdefault("result", "failed")
                         errors.append(f"{entry['target']}/{name}: {error or 'interrupted'}")
