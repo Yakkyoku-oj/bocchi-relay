@@ -6,7 +6,7 @@
 
 - Current Bundle: `未選択`
 - Current Issue: `なし`
-- 次の作業: [BUNDLE-19](bundles/BUNDLE-19-regression-ci.md#handoff) の取り込み承認後に通常 push と再監査を行い、対象コミットの両ジョブの完了と成否を確認する。
+- 次の作業: [BUNDLE-20](bundles/BUNDLE-20-readme-clarity.md#handoff) の取り込み承認後に通常 push と再監査を行う。
 
 ## ドキュメントルート
 
@@ -30,8 +30,8 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 54件（done 54）
-- Bundle: 19件（完了 19・引き渡し候補 19）
+- Issue: 55件（done 55）
+- Bundle: 20件（完了 20・引き渡し候補 20）
 - 次の ready Bundle: なし
 
 ### 利用者の確認キュー

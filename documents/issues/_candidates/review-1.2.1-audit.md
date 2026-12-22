@@ -9,6 +9,7 @@
 | 2 複製 | 正本から同じ内容を再生成する作業と、同期先で単独利用できることの確認を分ける。 | [ISSUE-0051](../ISSUE-0051.md)、[ISSUE-0052](../ISSUE-0052.md) | [BUNDLE-17](../bundles/BUNDLE-17-shared-sources.md) |
 | 5 LICENSE の例外 | 著作権表示の承認範囲を保ちながら、行番号と製品固有の定数への依存を解消する。 | [ISSUE-0053](../ISSUE-0053.md) | [BUNDLE-18](../bundles/BUNDLE-18-license-check.md) |
 | 4 CI | CodeQL は既に有効。ローカルの全体回帰を push 時にも実行し、失敗を確認できるようにする。 | [ISSUE-0054](../ISSUE-0054.md) | [BUNDLE-19](../bundles/BUNDLE-19-regression-ci.md) |
+| 3 設定名・5 文体 | どちらも README の現行案内を対象にし、同じ読み合わせで確認する。 | [ISSUE-0055](../ISSUE-0055.md) | [BUNDLE-20](../bundles/BUNDLE-20-readme-clarity.md) |
 
 ## 規則の読み取り
 
@@ -23,3 +24,7 @@
 ## 公開検査と自動実行
 
 [公開検査](../../../scripts/check_public.py) の例外はルート、行番号、承認済み全文、禁止語の由来を照合している。[既存試験](../../../tests/test_check_public.py) が守る明示指定の優先を維持する。[全体回帰の設定](../governance.json) の2コマンドはリポジトリ内のワークフローで自動実行されていない。push 後の CI だけで送信前の情報漏えいは防げないため、ローカルの検査も残す。
+
+## 利用者向けの説明
+
+[README](../../../README.md#利用者ごとの設定) の実際の識別子は [改名時の互換性要件](../ISSUE-0043.md) に従い維持する。[導入案内の整理](../ISSUE-0047.md) で除いた旧版向けの説明は戻さない。外部レビューの評価や他プロジェクトの例は起票対象外とした。

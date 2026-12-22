@@ -22,12 +22,12 @@
 
 | # | 担当 | 工程 | スキル |
 |---|---|---|---|
-| 1 | 利用者 | 要件を定義する | — |
-| 2 | エージェント | 候補検討は読み取り専用。起票依頼があれば Issue／Bundle を発行し再監査する | [document-issue-manager](skills/document-issue-manager/SKILL.md) |
-| 3 | 利用者 | Bundle の実装を指示する | — |
-| 4 | エージェント | Bundle を実装・検証し、必要な独立照合、引き渡し履歴、変更記録と対象限定の commit を行う | [execute-implementation-bundle](skills/execute-implementation-bundle/SKILL.md) |
-| 5 | 利用者 | 引き渡し内容を確認し、取り込みを承認する | — |
-| 6 | エージェント | 承認範囲と送信先を確認し、取り込み・push 後に再監査する | [execute-implementation-bundle](skills/execute-implementation-bundle/SKILL.md) |
+| 1 | 利用者 | 要件を定義します | — |
+| 2 | エージェント | 候補の検討は読み取り専用で行います。起票依頼があれば Issue／Bundle を発行し、再監査します | [document-issue-manager](skills/document-issue-manager/SKILL.md) |
+| 3 | 利用者 | Bundle の実装を指示します | — |
+| 4 | エージェント | Bundle を実装・検証し、必要な独立照合を行います。引き渡し履歴と変更記録を残し、対象の変更だけを commit します | [execute-implementation-bundle](skills/execute-implementation-bundle/SKILL.md) |
+| 5 | 利用者 | 引き渡し内容を確認し、取り込みを承認します | — |
+| 6 | エージェント | 承認範囲と送信先を確認し、取り込み・push 後に再監査します | [execute-implementation-bundle](skills/execute-implementation-bundle/SKILL.md) |
 
 Bundle は「取り込んでOK」の後に既定ブランチへ送信します。ローカルと作業ブランチの流れは [Git 運用](rules/git-workflow.md) にまとめています。利用者の実機確認は取り込み承認と別に扱います。監査のみの依頼では台帳を更新しません。
 
@@ -37,9 +37,9 @@ Bundle は「取り込んでOK」の後に既定ブランチへ送信します�
 
 | 依頼 | 扱い |
 |---|---|
-| 「企画書を作って」「検証手順案をレビューして」 | 作成・レビューのみ。履歴の追記、stage、commit、push は行いません |
-| 「将来の受入例を含む計画書を変更履歴に記録して」 | 現行の受入判定に影響しなければ「文書のみ」に目的とリンクを記録。Issue ID は不要で、台帳は変更しません |
-| 「既存 Issue の範囲内の表示不具合を直して公開して」 | 契約・スキーマ・画面構成が変わらなければ「ループ外」。検証後、履歴と commit に関連 Issue ID を記載し、送信範囲を確認します |
+| 「企画書を作って」「検証手順案をレビューして」 | 作成・レビューのみ行います。履歴の追記、stage、commit、push は行いません |
+| 「将来の受入例を含む計画書を変更履歴に記録して」 | 現行の受入判定に影響しなければ「文書のみ」に目的とリンクを記録します。Issue ID は不要で、台帳は変更しません |
+| 「既存 Issue の範囲内の表示不具合を直して公開して」 | 契約・スキーマ・画面構成が変わらなければ「ループ外」として扱います。検証後、履歴と commit に関連 Issue ID を記載し、送信範囲を確認します |
 
 適用中の規則・指示を変える Markdown や Bundle の成果物は専用の手順で扱います。混在時は [判断表](rules/out-of-loop.md) に沿って対象を分け、送信は明示された範囲に限ります。
 
@@ -56,7 +56,7 @@ python -B skills/repo-changelog-publish/scripts/generate_dashboard.py --repo "..
 配布後はインストールした `repo-changelog-publish` の `scripts/generate_dashboard.py` を絶対パスで指定します。同じ場所に `dashboard.html` が必要です。利用先で実行する場合は Python の `-I -B` を使います。
 
 - `documents/` を優先し、なければ `docs/` を選びます。その下の `dashboard/index.html` をブラウザーで直接開くと、計画書、Issue、Bundle、依存先、確認待ちを検索できます。表示は生成時点の情報です。
-- `--output .bocchi/dashboard/index.html` で出力先を変更できます。相対パスは `--repo` 基準です。既存の別用途の HTML、リンク経由の出力、台帳への書き込みは拒否します。失敗時は原因を表示して前のファイルを残します。
+- `--output .bocchi/dashboard/index.html` で出力先を変更できます。相対パスは `--repo` 基準です。既存の HTML は、先頭の文書型宣言と直後のコメントがダッシュボードのものと一致する場合だけ上書きできます。リンク経由の出力や台帳への書き込みは拒否します。失敗時は原因を表示して前のファイルを残します。
 - 同じ配布先の監査スキルから明細を取得できない場合、計画書は閲覧でき、Issue と Bundle の件数は「未確認」になります。要件対応表があり、同じ配布先の起票スキルで照合できないときは再確認と表示します。
 - 「文書のみ」と「ループ外」の commit では、対象の確定と変更履歴の更新後に同じ処理を実行します。閲覧、文書作成、履歴への記録だけの依頼では生成しません。HTML は追跡済みでも既定で公開対象外です。明示的に公開する際は、プロジェクト名・要約・確認手順・リンクなどの内容と差分を確認してください。生成失敗時は前回の HTML を送らず、HTML が必須なら公開を止めます。
 
@@ -66,19 +66,23 @@ python -B skills/repo-changelog-publish/scripts/generate_dashboard.py --repo "..
 |---|---|
 | `skills/` | スキル本体（エージェント非依存。Codex 用 UI メタデータは各 `agents/openai.yaml`、委譲の差分は `references/agent-*.md`） |
 | `rules/` | 運用ルール（Master 規則、Issue／Bundle 形式、雛形） |
-| `scripts/sync_skills.py` | スキルをエージェントのスキル置き場へ同期する |
-| `scripts/check_public.py` | 個人環境・プロジェクト固有の情報が混入していないか検査する |
+| `scripts/sync_skills.py` | スキルをエージェントのスキル置き場へ同期します |
+| `scripts/check_public.py` | 個人環境・プロジェクト固有の情報が混入していないか検査します |
 | `tests/` | 合成データだけを使う試験 |
-| `skills/execute-implementation-bundle/scripts/audit_bundle.py` | 監査。件数・状態・blocked・確認キューを JSON で出し、`--update-master` で Master の生成領域を書く |
+| `skills/execute-implementation-bundle/scripts/audit_bundle.py` | 台帳を監査し、件数・状態・blocked・確認キューを JSON で出力します。`--update-master` で Master の生成領域を更新します |
 | `VERSION`, `CHANGELOG.md` | 版番号（semver）と変更履歴 |
 
 ## 利用者ごとの設定
 
-設定は任意です。初めて設定する場合は [config.example.json](config.example.json) を `~/.config/bocchi-for-loop/config.json`（または環境変数 `BOCCHI_CONFIG` の指す場所）へコピーし、例示の値を置き換えます。既存の設定を例で上書きしないでください。
+設定は任意です。既定の設定ファイルは `~/.config/bocchi-for-loop/config.json` です。環境変数 `BOCCHI_CONFIG` にファイルのパスを指定すると、そちらを優先します。
 
-- `sync`: 同期先（`codex` → `~/.codex/skills`、`claude` → `~/.claude/skills`）とバックアップ先。
+**移行や改名は不要です。** 互換性を保つため、既定の設定先、同期の印 `.bocchi-for-loop.json`、ダッシュボードの HTML 冒頭のコメント `<!-- bocchi-for-loop dashboard -->` には引き続き `bocchi-for-loop` を使っています。
+
+初めて設定するときは [config.example.json](config.example.json) を設定ファイルとしてコピーし、例示の値を置き換えます。既存の設定を例で上書きしないでください。
+
+- `sync` で同期先とバックアップ先を指定します。既定の同期先は `codex` が `~/.codex/skills`、`claude` が `~/.claude/skills` です。
 - `roles.implementation_helper.models` と `roles.independent_reviewer.models` には、利用可能なモデルを優先順に指定します。独立照合には実装に参加しない候補を確保します。`reasoning_effort` を省略すると実行環境の既定値を使います。共有設定の Claude モデルは Claude Code 側だけで扱います。Codex は両ロールとも該当候補を順位付けの前に除外し、指定・試行・予約を行いません。
-- `public_check.forbidden`: 公開物に含めてはいけない語（プロジェクト名、利用者名など）。
+- `public_check.forbidden` には、公開物に含めてはいけない語（プロジェクト名、利用者名など）を指定します。
 
 ### プロジェクトごとの任意設定
 
@@ -98,7 +102,9 @@ python scripts/sync_skills.py --apply --adopt       # 手で置いた同名ス�
 python scripts/sync_skills.py --target all --apply  # Codex と Claude Code の両方へ
 ```
 
-同期したスキルには `.bocchi-for-loop.json`（出所と版）が置かれる。この印がない同名スキルは「管理外」として扱い、`--adopt` なしでは変更しない。上書きする前に、設定のバックアップ先へ複製する。同期先・バックアップ先がこのリポジトリ内を指す場合は停止する。
+同期したスキルには、出所と版を記録した `.bocchi-for-loop.json` を置きます。この印がない同名スキルは「管理外」として扱い、`--adopt` なしでは変更しません。別の配布元の印がある場合は、`--adopt` を指定しても上書きしません。
+
+上書きの前に、既存のスキルを指定のバックアップ先へ複製します。同期先またはバックアップ先がこのリポジトリ内を指す場合は、同期を停止します。
 
 ## コミットのメール保護と署名
 
@@ -119,16 +125,16 @@ python scripts/sync_skills.py --target all --apply  # Codex と Claude Code の�
 
 ## 公開前の検査
 
-過去の個人情報を修正するときは [履歴修正の条件](rules/git-workflow.md#個人情報を保護するための履歴修正) を確認する。通常の送信で分岐したら停止する。メール保護・署名移行のためのリモート置換は専用スキルで復元確認と個別承認を経た場合だけ許可する。
+過去の個人情報を修正するときは [履歴修正の条件](rules/git-workflow.md#個人情報を保護するための履歴修正) を確認してください。通常の送信で履歴が分岐していたら、送信を停止します。メール保護・署名移行のためのリモート履歴の置換は、専用スキルで復元を確認し、個別に承認を得た場合だけ許可します。
 
-ファイル検査とは別に、[メールアドレスの保護](rules/git-workflow.md#メールアドレスの保護) に従って commit 前後と push 前に作成者・コミッター・本文を確認する。GitHub 用の noreply は各自のリポジトリ設定に保存する。公開範囲の変更前には既存履歴も確認する。
+ファイル検査とは別に、[メールアドレスの保護](rules/git-workflow.md#メールアドレスの保護) に従って commit 前後と push 前に作成者・コミッター・本文を確認します。GitHub 用の noreply は各自のリポジトリ設定に保存します。公開範囲の変更前には既存の履歴も確認します。
 
 ```sh
 python scripts/check_public.py
 python -B -m unittest discover -s tests
 ```
 
-commit の前に両方を実行する。`check_public.py` は個人のホームディレクトリのパス、ドライブ文字付きの絶対パス、メールアドレス、設定の `forbidden` に挙げた語を検出する。
+commit の前に両方を実行してください。`check_public.py` は個人のホームディレクトリのパス、ドライブ文字付きの絶対パス、メールアドレス、設定の `forbidden` に挙げた語を検出します。
 
 ### push 後の自動検査
 
@@ -140,10 +146,10 @@ CI は利用者設定を読み込まないため、公開検査では組み込�
 
 ## リポジトリに置かないもの
 
-- 個別プロジェクトの名前・パス・Issue・管理文書・実データ、利用者の個人環境の情報。
-- 導入・移行で生成したパッチ・差分・適用記録。適用記録は対象プロジェクト側に残す。
+- 個別プロジェクトの名前・パス・Issue・管理文書・実データや、利用者の個人環境の情報は置かないでください。
+- 導入・移行で生成したパッチ・差分・適用記録も置かないでください。適用記録は対象プロジェクト側に残します。
 
-Python 3.10 以上の標準ライブラリだけで動く。
+Python 3.10 以上の標準ライブラリだけで動作します。
 
 ## ライセンス
 
