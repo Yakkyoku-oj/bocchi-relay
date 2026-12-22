@@ -6,7 +6,7 @@
 
 - Current Bundle: `未選択`
 - Current Issue: `なし`
-- 次の作業: [BUNDLE-17](bundles/BUNDLE-17-shared-sources.md#handoff) の取り込み承認後に通常 push と再監査を行う。
+- 次の作業: [BUNDLE-18](bundles/BUNDLE-18-license-check.md#handoff) の取り込み承認後に通常 push と再監査を行う。
 
 ## ドキュメントルート
 
@@ -30,8 +30,8 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 52件（done 52）
-- Bundle: 17件（完了 17・引き渡し候補 17）
+- Issue: 53件（done 53）
+- Bundle: 18件（完了 18・引き渡し候補 18）
 - 次の ready Bundle: なし
 
 ### 利用者の確認キュー

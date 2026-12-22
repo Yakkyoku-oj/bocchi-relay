@@ -10,6 +10,7 @@ Run this before every commit. Exit code 0 means no findings.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -42,7 +43,28 @@ def candidate_files(root: Path) -> list[Path]:
         return [p for p in root.rglob("*") if p.is_file() and ".git" not in p.relative_to(root).parts]
 
 
-PUBLIC_NOTICE = "Copyright (c) 2026 Yakkyoku-oj"  # public-check: allow
+def approved_holder(root: Path, path: Path, lines: list[str]) -> tuple[int, int] | None:
+    """Return the line and start of the holder, only for the pinned MIT header."""
+    if root != REPO_ROOT or path.name != "LICENSE" or path.parent != root or path.is_symlink():
+        return None
+    header = ((n, line) for n, line in enumerate(lines, 1) if line.strip())
+    if next(header, (0, ""))[1] != "MIT License":
+        return None
+    number, notice = next(header, (0, ""))
+    match = re.fullmatch(r"Copyright \(c\) [0-9]{4} (\S+)", notice)
+    if not match:
+        return None
+    approval = REPO_ROOT / "rules" / "license-notice.sha256"
+    try:
+        if approval.resolve() != approval or not approval.is_file():
+            return None
+        expected = approval.read_bytes()
+    except (OSError, RuntimeError):
+        return None
+    digest = hashlib.sha256(notice.encode("utf-8")).hexdigest().encode("ascii")
+    if expected not in (digest, digest + b"\n", digest + b"\r\n"):
+        return None
+    return number, match.start(1)
 
 
 def scan(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) -> list[dict[str, object]]:
@@ -56,8 +78,10 @@ def scan(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) ->
             lines = path.read_text(encoding="utf-8").splitlines()
         except (UnicodeDecodeError, OSError):
             continue
+        holder = approved_holder(root, path, lines)
         for number, line in enumerate(lines, start=1):
-            if ALLOW_MARKER in line:
+            # The distribution license uses only the pinned, holder-only exception.
+            if ALLOW_MARKER in line and not (root == REPO_ROOT and rel == "LICENSE"):
                 continue
             for rule, pattern in BUILTIN_RULES.items():
                 for match in pattern.finditer(line):
@@ -65,13 +89,13 @@ def scan(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) ->
                         continue
                     findings.append({"file": rel, "line": number, "rule": rule, "match": match.group(0)})
             for term, pattern in literal_rules:
-                # Only the approved notice in this distribution, never an explicit CLI ban.
-                if (root == REPO_ROOT and rel == "LICENSE" and number == 3
-                        and line == PUBLIC_NOTICE and term not in explicit
-                        and term.casefold() in PUBLIC_NOTICE.split()[-1].casefold()):
+                hit = pattern.search(line)
+                if not hit:
                     continue
-                if pattern.search(line):
-                    findings.append({"file": rel, "line": number, "rule": "forbidden-term", "match": term})
+                # A term also present before the holder must still be reported.
+                if holder and number == holder[0] and hit.start() >= holder[1] and term not in explicit:
+                    continue
+                findings.append({"file": rel, "line": number, "rule": "forbidden-term", "match": term})
         for term, pattern in literal_rules:
             if pattern.search(rel):
                 findings.append({"file": rel, "line": 0, "rule": "forbidden-term-in-path", "match": term})
