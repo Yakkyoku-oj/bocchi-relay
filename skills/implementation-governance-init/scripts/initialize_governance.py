@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from bocchi_markdown import bundle_fields
+from bocchi_markdown import bundle_fields, identity_problem
 
 
 ISSUE_ID = re.compile(r"ISSUE-\d{4,}")
@@ -47,7 +47,7 @@ def resolve_document_root(project_root: Path) -> tuple[Path | None, str, list[st
     return standard, "neither root exists; documents will be created", conflicts
 
 
-def read_issue(path: Path) -> IssueInfo | None:
+def read_issue(path: Path, conflicts: list[str] | None = None) -> IssueInfo | None:
     text = path.read_text(encoding="utf-8")
     if not text.startswith("---"):
         return None
@@ -58,6 +58,9 @@ def read_issue(path: Path) -> IssueInfo | None:
     issue_match = re.search(r"^id:\s*(ISSUE-\d{4,})\s*$", metadata, re.MULTILINE)
     if not issue_match:
         return None
+    problem = identity_problem(path, text, issue_match[1])
+    if problem and conflicts is not None:
+        conflicts.append(problem)
     status_match = re.search(r"^status:\s*([^\s]+)", metadata, re.MULTILINE)
     depends_match = re.search(
         r"^depends_on:\s*(.*?)(?=^[A-Za-z_][A-Za-z0-9_-]*:|\Z)",
@@ -77,7 +80,7 @@ def load_issues(issue_directory: Path, conflicts: list[str]) -> list[IssueInfo]:
     issues: list[IssueInfo] = []
     for path in sorted(issue_directory.glob("ISSUE-*.md")):
         try:
-            issue = read_issue(path)
+            issue = read_issue(path, conflicts)
         except (OSError, UnicodeError) as error:
             conflicts.append(f"cannot read existing Issue {path}: {error}")
             continue
@@ -102,7 +105,7 @@ def check_membership(issues: list[IssueInfo], bundles: list[Path], conflicts: li
             conflicts.append(f"invalid or duplicate Bundle id: {path.name}")
         seen.add(bundle_id)
         try:
-            members, _ = bundle_fields(path.read_text(encoding="utf-8"))
+            members, _ = bundle_fields(path.read_text(encoding="utf-8"), path, conflicts)
         except (OSError, UnicodeError) as error:
             conflicts.append(f"cannot read existing Bundle {path}: {error}")
             continue

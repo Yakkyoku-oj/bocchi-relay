@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote
 
-from bocchi_markdown import bundle_fields, visible_lines
+from bocchi_markdown import bundle_fields, identity_problem, visible_lines
 
 ISSUE_ID = re.compile(r"ISSUE-\d{4,}")
 # Keep recognisable edges in malformed declarations for cycle and reference checks.
@@ -50,6 +50,7 @@ class Issue:
     source: tuple[str, ...] = ()
     confirmation_steps: str | None = None
     expected_result: str | None = None
+    identity_error: str = ""
 
     @property
     def awaiting_acceptance(self) -> bool:
@@ -65,6 +66,7 @@ class Bundle:
     risk: tuple[str, ...]
     risk_status: str = "valid"
     purpose: str = ""
+    link_errors: tuple[str, ...] = ()
 
 
 def frontmatter(text: str) -> dict[str, str]:
@@ -196,9 +198,11 @@ def load_issues(issue_directory: Path, *, details: bool = False) -> dict[str, Is
     for path in sorted(issue_directory.glob("ISSUE-*.md")):
         text = path.read_text(encoding="utf-8")
         values = frontmatter(text)
-        issue_id = values.get("id", "")
-        if not ISSUE_ID.fullmatch(issue_id):
+        declared = values.get("id", "")
+        if not ISSUE_ID.fullmatch(declared):
             raise ValueError(f"invalid or missing Issue id in {path}")
+        # Keep a swapped internal ID from transferring status to another file.
+        issue_id = path.stem if ISSUE_ID.fullmatch(path.stem) else declared
         if issue_id in issues:
             raise ValueError(f"duplicate Issue id {issue_id}")
         dependencies, problem = parse_dependencies(values.get("depends_on"))
@@ -217,6 +221,7 @@ def load_issues(issue_directory: Path, *, details: bool = False) -> dict[str, Is
             source=parse_sources(values.get("source", "")) if details else (),
             confirmation_steps=steps,
             expected_result=expected,
+            identity_error=identity_problem(path, text, declared),
         )
     return issues
 
@@ -244,9 +249,11 @@ def parse_risk(lines: list[str]) -> tuple[tuple[str, ...], str]:
 
 
 def parse_bundle(bundle_id: str, path: Path, text: str) -> Bundle:
-    members, risk_lines = bundle_fields(text)
+    problems = []
+    members, risk_lines = bundle_fields(text, path, problems)
     risks, status = parse_risk(risk_lines)
-    return Bundle(bundle_id, path, members, first_heading(text), risks, status, purpose_text(text))
+    return Bundle(bundle_id, path, members, first_heading(text), risks, status, purpose_text(text),
+                  tuple(problems))
 
 
 def load_bundles(bundle_directory: Path) -> dict[str, Bundle]:
@@ -466,7 +473,9 @@ def audit(
                            settings.get(BUNDLE_BOUNDARY), warnings, errors)
 
     membership: dict[str, list[str]] = {issue_id: [] for issue_id in issues}
+    errors.extend(issue.identity_error for issue in issues.values() if issue.identity_error)
     for bundle in bundles.values():
+        errors.extend(bundle.link_errors)
         if not bundle.members:
             errors.append(f"{bundle.bundle_id} has no Issue members")
         for issue_id in bundle.members:
@@ -526,8 +535,8 @@ def audit(
     states = {}
     risk_boundary = settings.get(BUNDLE_BOUNDARY)
     for bundle in bundles.values():
-        membership_valid = bool(bundle.members) and all(
-            len(membership.get(m, ())) == 1 for m in bundle.members
+        membership_valid = bool(bundle.members) and not bundle.link_errors and all(
+            len(membership.get(m, ())) == 1 and not issues[m].identity_error for m in bundle.members
         )
         risk_error = bundle.risk_status != "valid" and required(bundle.bundle_id, risk_boundary)
         can_start = membership_valid and not risk_error

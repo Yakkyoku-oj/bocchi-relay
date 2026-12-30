@@ -131,6 +131,16 @@ class DashboardTest(unittest.TestCase):
                 self.assertTrue(data["plans"])
                 self.assertFalse(data["verified"])
 
+    def test_swapped_member_target_is_unverified_on_legacy_root(self):
+        self.docs = self.repo / "docs"
+        p = self.sample()
+        path = p.issues / "bundles/BUNDLE-01-synthetic.md"
+        path.write_bytes(path.read_bytes().replace(b"../ISSUE-0001.md", b"../ISSUE-0002.md"))
+        data = self.data()
+        self.assertFalse(data["verified"])
+        self.assertIsNone(data["counts"]["complete"])
+        self.assertFalse(data["bundles"])
+
     def test_installed_siblings_and_older_or_broken_audit(self):
         self.sample()
         skills = self.repo.parent / "installed"

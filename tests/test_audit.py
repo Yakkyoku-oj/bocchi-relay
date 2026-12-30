@@ -294,6 +294,54 @@ class AuditTest(unittest.TestCase):
         self.assertFalse(valid)
         self.assertIn("has no Issue members", str(result["errors"]))
 
+    def test_check_identity_in_each_view_and_refuse_master_or_init(self):
+        p = self.project
+        p.add_issue(1, status="done")
+        p.add_issue(2, status="done")
+        p.add_issue(3)
+        p.add_bundle(2, [3])
+        master = p.issues / "MASTER-IMPLEMENTATION.md"
+        original = master.read_bytes()
+        for case in ("swap", "target", "duplicate id", "empty link", "external"):
+            with self.subTest(case=case):
+                for n in (1, 2):
+                    body = issue(n, status="done")
+                    if case == "swap":
+                        body = body.replace(f"id: ISSUE-{n:04}", f"id: ISSUE-{3-n:04}")
+                    if case == "duplicate id":
+                        body = body.replace("status:", f"id: ISSUE-{n:04}\nstatus:")
+                    (p.issues / f"ISSUE-{n:04}.md").write_bytes(body.encode())
+                link = {"target": "../ISSUE-0002.md", "empty link": "",
+                        "external": "https://example.org/ISSUE-0001.md"}.get(case, "../ISSUE-0001.md")
+                p.write_bundle(1, bundle(1, [1, 2]).replace("../ISSUE-0001.md", link))
+                all_rows, valid = p.audit(details=True)
+                single, valid_one = p.audit("BUNDLE-01")
+                self.assertFalse(valid or valid_one)
+                self.assertEqual(all_rows["errors"], single["errors"])
+                self.assertIn(".md:", str(single["errors"]))
+                self.assertEqual(all_rows["next_ready_bundle"], "BUNDLE-02")
+                for row in (all_rows["details"]["bundles"][0], single["bundle"]):
+                    for field in ("membership_valid", "complete", "ready_for_handoff", "has_ready"):
+                        self.assertFalse(row[field])
+                cmd = [sys.executable, "-B", AUDIT, "--repo", p.root, "--update-master"]
+                result = subprocess.run(cmd, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(json.loads(result.stdout)["master_updated"])
+                self.assertEqual(master.read_bytes(), original)
+                check = subprocess.run([sys.executable, "-B", INIT, "--project-root", p.root,
+                                        "--project-name", "test"], capture_output=True)
+                self.assertNotEqual(check.returncode, 0)
+                self.assertIn(".md:", str(json.loads(check.stdout)["conflicts"]))
+
+    def test_legacy_relative_member_path_and_fragment(self):
+        p = self.project
+        p.add_issue(1)
+        p.write_bundle(1, bundle(1, [1]).replace("../ISSUE-0001.md", "./.././ISSUE%2D0001.md#notes"))
+        result, ok = p.audit("BUNDLE-01")
+        self.assertTrue(ok, result["errors"])
+        self.assertEqual(result["bundle"]["next_ready"], "ISSUE-0001")
+        self.assertEqual(result["broken_links"], [])
+
     def test_dependency_cycle_is_error(self):
         p = self.project
         p.add_issue(1, depends=(2,))
