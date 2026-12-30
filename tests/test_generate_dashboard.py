@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from test_audit import Project
+from test_shared_sync import snapshot, sync
 import test_git_workflow
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
@@ -99,8 +100,46 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(plan["bundles"], ["BUNDLE-03"])
         self.assertEqual(plan["unissued"], ["REQ-02"])
         self.assertEqual(plan["state"], "未起票")
+        standalone = self.isolate_generator()
+        self.cli()
+        expected = self.embedded(self.output)
+        self.cli(script=standalone)
+        actual = self.embedded(self.output)
+        for key in ("counts", "issues", "bundles", "queue", "plans", "verified", "warnings"):
+            self.assertEqual(actual[key], expected[key], key)
         self.write("planning/mapped.md", "# 手続き\n- 変更後\n")
         self.assertEqual(mapped()["state"], "再確認")
+        self.write("issues/_candidates/requirements.json", "{")
+        self.cli(script=standalone)
+        self.assertEqual({p["state"] for p in self.embedded(self.output)["plans"]}, {"再確認"})
+
+    def isolate_generator(self):
+        files = sync.distribution(SKILLS.parent, [PUBLISH.name])[PUBLISH.name]
+        script = self.repo.parent / "standalone" / SCRIPT.name
+        script.parent.mkdir()
+        script.write_bytes(files["scripts/" + SCRIPT.name])
+        return script
+
+    def test_standalone_ignores_untrusted_code_and_preserves_project(self):
+        self.sample()
+        standalone = self.isolate_generator()
+        for name in ("audit_bundle", "bocchi_markdown", "candidate_parser", "document_issue_manager"):
+            (self.repo / (name + ".py")).write_bytes(b"raise AssertionError('untrusted module')\n")
+        before = snapshot(self.repo)
+        report = self.cli(script=standalone, env=dict(os.environ, PYTHONPATH=str(self.repo)))
+        self.assertTrue(report["verified"])
+        self.assertEqual(report["counts"]["issues"], 5)
+        previous = self.output.read_bytes()
+        self.cli("--output", "documents/issues/wrong.html", script=standalone, success=False)
+        after = snapshot(self.repo)
+        self.assertEqual(after.pop(self.output.relative_to(self.repo)), previous)
+        self.assertEqual(after, before)
+        protected = self.write("other.html", "unrelated")
+        self.cli("--output", "documents/other.html", script=standalone, success=False)
+        self.assertEqual(protected.read_bytes(), b"unrelated")
+        os.link(self.output, self.repo / "alias.html")
+        self.cli(script=standalone, success=False)
+        self.assertEqual(self.output.read_bytes(), previous)
 
     def test_documents_wins_and_docs_works_in_isolation(self):
         self.docs = self.repo / "docs"
@@ -170,9 +209,9 @@ class DashboardTest(unittest.TestCase):
             self.assertFalse(self.data()["verified"])
         self.assertFalse(marker.exists())
 
-    def cli(self, *args, script=SCRIPT, success=True):
+    def cli(self, *args, script=SCRIPT, success=True, env=None):
         result = subprocess.run([sys.executable, "-I", "-B", str(script), "--repo", str(self.repo), *args],
-                                capture_output=True)
+                                env=env, cwd=self.repo, capture_output=True)
         self.assertEqual(result.returncode == 0, success, result.stderr + result.stdout)
         if not success:
             self.assertTrue(result.stderr)

@@ -1,4 +1,4 @@
-"""Build a self-contained local dashboard from the trusted sibling audit and project data."""
+"""Build a self-contained local dashboard from a read-only audit and project data."""
 
 from __future__ import annotations
 
@@ -67,6 +67,15 @@ def sibling(skill: str, filename: str, *args) -> dict | None:
 
 def read_audit(repo: Path) -> dict | None:
     return sibling("execute-implementation-bundle", "audit_bundle.py", "--repo", str(repo), "--details")
+
+
+def read_review(root: Path) -> dict | None:
+    return sibling("document-issue-manager", "document_issue_manager.py", "scan", "--read-only",
+                   "--documents", str(root), "--target", "planning")
+
+
+def read_template() -> str:
+    return (SCRIPTS / "dashboard.html").read_text(encoding="utf-8")
 
 
 def plan_text(path: Path) -> tuple[str, str]:
@@ -205,8 +214,7 @@ def associate(root, plans, issues, raw, warnings):
     ledger = root / "issues/_candidates/requirements.json"
     if ledger.is_file():
         try:
-            review = sibling("document-issue-manager", "document_issue_manager.py", "scan", "--read-only",
-                             "--documents", str(root), "--target", "planning")
+            review = read_review(root)
             if not review or not review["complete"]:
                 raise ValueError("review unavailable")
             for entry in review["requirements"]:
@@ -225,7 +233,7 @@ def associate(root, plans, issues, raw, warnings):
                     for key in entry["issues"]:
                         if key in issues and key not in plan["issues"]:
                             plan["issues"].append(key)
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
             warnings.append("要件対応表を照合できません。Issue の参照元のみを使用しています。")
             for plan in plans.values():
                 plan["state"] = "再確認"
@@ -275,7 +283,7 @@ def collect(repo: Path, output: Path) -> dict:
                     queue=queue, next_bundle=raw["next_ready_bundle"])
         data["counts"].update(counts, issues=len(issues), bundles=len(bundles),
                               complete=raw["bundles_complete"], acceptance=len(queue))
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, subprocess.SubprocessError):
         warnings.append("監査明細を取得できません。監査スキルの版と台帳のエラーを確認してください。")
     return data
 
@@ -332,8 +340,8 @@ def output_path(repo: Path, output: Path | None) -> Path:
             if path.is_relative_to(repo / name / directory):
                 raise ValueError("output would write to project documents")
     if path.exists():
-        if not path.is_file():
-            raise ValueError("output is not a file")
+        if not path.is_file() or path.stat().st_nlink != 1:
+            raise ValueError("expected an unlinked output file")
         with path.open(encoding="utf-8") as old:
             if old.read(len(MARKER)) != MARKER:
                 raise ValueError("refusing to overwrite unrelated HTML")
@@ -341,7 +349,7 @@ def output_path(repo: Path, output: Path | None) -> Path:
 
 
 def render(data: dict) -> str:
-    template = (SCRIPTS / "dashboard.html").read_text(encoding="utf-8")
+    template = read_template()
     if (not template.startswith(MARKER) or not template.rstrip().endswith("</html>")
             or template.count(TOKEN) != 1 or f'id="dashboard-data">{TOKEN}</script>' not in template):
         raise ValueError("incomplete dashboard template")

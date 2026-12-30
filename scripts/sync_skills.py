@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bocchi_config import REPO_ROOT, expand, is_inside, load_config, read_version  # noqa: E402
 from check_public import scan_report  # noqa: E402
 from shared_files import check_path, shared_bytes  # noqa: E402
+from standalone import DASHBOARD_INPUTS, PUBLISH, build  # noqa: E402
 
 MARKER = ".bocchi-for-loop.json"
 SOURCE_ID = "bocchi-for-loop"
@@ -95,6 +96,25 @@ def distribution(root: Path, names: list[str], forbidden: list[str] | None = Non
             path = Path("skills", name, rel)
             check_path(root, path)
             files[rel] = (root / path).read_bytes()
+    # A publish-only installation needs the same read-only logic as a full one.
+    # Snapshot just those registered inputs, without installing the other skills.
+    sources = overrides.copy()
+    if PUBLISH in names:
+        for owner, modules in DASHBOARD_INPUTS.items():
+            if owner in sources:
+                continue
+            sources[owner] = {}
+            for module in modules:
+                rel = f"scripts/{module}.py"
+                if module == "bocchi_markdown" and "implementation-governance-init" in overrides:
+                    data = overrides["implementation-governance-init"][rel]
+                else:
+                    path = Path("skills", owner, rel)
+                    check_path(root, path)
+                    data = (root / path).read_bytes()
+                sources[owner][rel] = data
+    validate_files(root, sources, forbidden or [])
+    build(sources)
     validate_files(root, overrides, forbidden or [])
     return overrides
 
@@ -395,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
         forbidden = config.get("public_check", {}).get("forbidden", [])
         packages = distribution(REPO_ROOT, names, forbidden)
     except (OSError, ValueError):
-        errors.append("cannot prepare skill files: check required assets, links and public check locally")
+        errors.append("cannot prepare skill files: check required assets, links, standalone build and public check locally")
         targets = []
     roots = [backup_base, *(path for _, path in targets)]
     for target, dest_root in targets:

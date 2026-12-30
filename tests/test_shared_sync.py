@@ -67,8 +67,15 @@ class SharedSyncTest(unittest.TestCase):
                 expected = {rel.relative_to("skills", plan["name"]).as_posix()
                             for rel in set(mapping) | set(mapping.values())
                             if rel.parts[:2] == ("skills", plan["name"])}
+                if plan["name"] == shared.EXECUTE:
+                    expected.add("scripts/audit_bundle.py")
+                if plan["name"] == shared.PUBLISH:
+                    expected.add("scripts/generate_dashboard.py")
+                if plan["name"] == "implementation-governance-init":
+                    expected.update(("scripts/initialize_governance.py", "scripts/migrate_to_v1.py"))
                 self.assertEqual(set(plan["changed"]), expected)
-                self.assertEqual(plan["diff"].count("+# new shared revision"), len(expected))
+                self.assertEqual(sum(line.startswith("+") and "# new shared revision" in line
+                                     for line in plan["diff"].splitlines()), len(expected))
         self.sync("--target", "all", "--apply")
         for root in self.targets.values():
             for dest, src in mapping.items():
@@ -79,7 +86,9 @@ class SharedSyncTest(unittest.TestCase):
 
     def test_only_registered_assets_in_archive_and_checkout(self):
         skill = self.repo / "skills" / shared.PUBLISH
-        expected = snapshot(self.repo / "skills")
+        expected = {Path(name, rel): data for name, files in
+                    sync.distribution(self.repo, list(sync.ASSETS)).items() for rel, data in files.items()}
+        self.assertEqual(set(expected), set(snapshot(self.repo / "skills")))
         for rel in ("trace.log", "config.json", "references/draft.md", "scripts/stray.py",
                     "missing/deep/foo.tmp", ".cache/debug.txt", "__pycache__/junk.pyc"):
             path = skill / rel
@@ -120,6 +129,36 @@ class SharedSyncTest(unittest.TestCase):
         self.sync(*args, "--apply", code=2)
         self.assertEqual(before, [snapshot(path) for path in self.targets.values()])
         self.assertFalse(self.backups.exists())
+
+    def test_standalone_build_failure_preserves_all_roots(self):
+        args = ("--target", "all", "--apply")
+        self.sync(*args)
+        original = self.repo / "skills" / shared.EXECUTE / "scripts/bocchi_markdown.py"
+        clean = original.read_bytes()
+        for data in (b"def broken(", b"# missing exports\n", clean + b"\nimport unregistered_helper\n"):
+            original.write_bytes(data)
+            before = snapshot(self.base)
+            report = self.sync(*args, code=2)
+            self.assertEqual(report["targets"], [])
+            self.assertEqual(snapshot(self.base), before)
+        original.write_bytes(clean)
+        self.config["public_check"] = {"forbidden": ["def _relay_bocchi_markdown("]}
+        before = snapshot(self.base)
+        self.sync(*args, code=2)
+        self.assertEqual(snapshot(self.base), before)
+        self.assertFalse(self.backups.exists())
+
+    def test_publisher_requires_its_build_inputs_before_installation(self):
+        args = ("--target", "all", "--skill", shared.PUBLISH, "--apply")
+        for rel in ("repo-changelog-publish/scripts/dashboard.html",
+                    "execute-implementation-bundle/scripts/audit_bundle.py",
+                    "document-issue-manager/scripts/candidate_review.py"):
+            source = self.repo / "skills" / rel
+            original = source.read_bytes()
+            source.write_bytes(b"incomplete")
+            self.assertEqual(self.sync(*args, code=2)["targets"], [])
+            source.write_bytes(original)
+        self.assertFalse(any(p.exists() for p in (self.codex, self.claude, self.backups)))
 
     def test_missing_or_linked_required_asset_blocks_before_installation(self):
         args = ("--target", "all", "--apply")

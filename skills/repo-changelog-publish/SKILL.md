@@ -58,7 +58,7 @@ Use the [decision table](references/out-of-loop.md). List the requested paths, r
 
 ## Local dashboard
 
-Do not generate for read-only requests, creation alone, or a retry of an already completed commit. Use the trusted directory containing this SKILL.md, including after installation. Keep `scripts/dashboard.html` beside the generator. Never search the target project for missing scripts.
+Do not generate for read-only requests, creation alone, or a retry of an already completed commit. Use the trusted directory containing this SKILL.md, including after installation. The synchronized generator embeds its HTML template, read-only audit and requirements review. It also runs as a single file. When running the development source directly, keep `scripts/dashboard.html` beside it and the audit and issue skills in their original sibling directories. Never search the target project for missing scripts.
 
 1. Check the ownership, worktree and index of `<doc-root>/dashboard/index.html` even when tracked. Do not overwrite staged, unrelated or unexplained changes. If the output is unavailable, apply the failure rule below.
 2. Run `python -I -B "<skill-dir>/scripts/generate_dashboard.py" --repo "<repository-root>"`. Check exit status, output path, counts and warnings. Report missing audit data as unverified. Do not edit the ledger or run a writing audit to fill gaps. Keep generated dashboards out of candidate extraction.
