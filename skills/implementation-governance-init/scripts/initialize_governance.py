@@ -176,7 +176,7 @@ updated_at: YYYY-MM-DD
 """
 
 
-DEFAULT_NEXT_STEP = "ready な Bundle を選んで `execute-implementation-bundle` で実行する。"
+DEFAULT_NEXT_STEP = "最新の監査で進行中の作業と確認待ちを確認し、実行依頼に沿って再開先を選ぶ。取り込み時は記録・承認範囲・送信先の履歴を照合する。"
 
 
 def master_content(

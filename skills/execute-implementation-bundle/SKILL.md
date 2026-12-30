@@ -46,7 +46,7 @@ For a first handoff require a clean audit, `ready_for_handoff`, Exit Conditions 
 
 1. Run [regression](references/git-workflow.md#引き渡し前の検証) and record results in the last Issue. A failed check stops closure until corrected and reverified.
 2. For any required review, follow [independent review](references/assignments.md#independent-review) after regression and before commit, including work awaiting the user. Do not pass a mandatory gate without independent evidence.
-3. Append completed Issues, migrations/contracts, verification, residual risks and next Entry Conditions to `issues/history/YYYY-MM.md`. Add a Japanese user-facing `## BUNDLE-NN ...` entry in `changelogs/YYYY-MM-DD.md`. Update the Master pointer and rerun the audit with `--update-master`. Stop on errors.
+3. Append completed Issues, migrations/contracts, verification, residual risks and next Entry Conditions to `issues/history/YYYY-MM.md`. Add a Japanese user-facing `## BUNDLE-NN ...` entry in `changelogs/YYYY-MM-DD.md`. Clear the finished selection. Leave [resumption instructions](references/acceptance-resume.md#master-pointer) in the Master that remain true after integration. Rerun the audit with `--update-master`. Stop on errors.
 4. Enforce [identity and signing](references/git-workflow.md#メールアドレスの保護) before and after commit. Follow all [commit checks](references/git-workflow.md#commit-前の検査), including `check_git_scope.py --path` for every target, and the [message format](references/git-workflow.md#bundle-の-commit-メッセージ). No default-branch push at handoff.
 5. Report completed Issues, checks, review, blocked items with elapsed days (ask 継続／wont_do for `needs_decision`) and each queued Issue's steps and expected result. Ask 「取り込んでOK？」.
 

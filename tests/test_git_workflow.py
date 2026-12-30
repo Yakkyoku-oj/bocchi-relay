@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
+from test_audit import AUDIT, Project
+
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 CHECK = SKILLS / "execute-implementation-bundle/scripts/check_git_scope.py"
 PUBLISH_CHECK = SKILLS / "repo-changelog-publish/scripts/check_git_scope.py"
@@ -163,8 +165,49 @@ class GitWorkflowTest(unittest.TestCase):
         self.assertEqual(result["unapproved"], [side])
         self.assertEqual(self.remote_tip(), self.base)
 
+    def refresh_master(self):
+        result = subprocess.run([sys.executable, "-B", str(AUDIT), "--repo", str(self.root),
+                                 "--update-master"], env=self.env, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        return json.loads(result.stdout)
+
+    def test_conditional_master_pointer_preserves_resume_choices(self):
+        project = Project(self.root)
+        project.add_bundle(1, [1])
+        master = project.issues / "MASTER-IMPLEMENTATION.md"
+        template = (SKILLS.parent / "rules/templates" / master.name).read_bytes()
+        master.write_bytes(template)
+        prefix = template.split(b"<!-- bocchi:generated:start -->")[0]
+        self.assertIn("承認範囲・送信先の履歴".encode(), prefix)
+        for status in ("open", "in_progress", "blocked", "done"):
+            with self.subTest(status=status):
+                extra = "blocked_reason: user_acceptance\n" if status == "blocked" else ""
+                project.add_issue(1, status=status, extra=extra)
+                issue = project.issues / "ISSUE-0001.md"
+                original = issue.read_bytes()
+                report = self.refresh_master()
+                self.assertEqual(bool(report["in_progress"]), status == "in_progress")
+                self.assertEqual(bool(report["acceptance_queue"]), status == "blocked")
+                self.assertEqual(report["next_ready_bundle"], "BUNDLE-01" if status == "open" else None)
+                snapshot = master.read_bytes()
+                self.assertTrue(snapshot.startswith(prefix))
+                self.assertLessEqual(len(snapshot.decode()), 10000)
+                self.assertFalse(self.refresh_master()["master_updated"])
+                self.assertEqual(master.read_bytes(), snapshot)
+                self.assertEqual(issue.read_bytes(), original)
+        self.assertEqual(self.git("status", "--porcelain", "--", *self.ledger), "")
+
     def test_retry_after_simulated_auth_error_uses_existing_commit_once(self):
+        project = Project(self.root)
+        project.add_bundle(1, [1])
+        project.add_issue(1, status="done")
+        master = project.issues / "MASTER-IMPLEMENTATION.md"
+        master.write_bytes((SKILLS.parent / "rules/templates" / master.name).read_bytes())
+        self.assertTrue(self.refresh_master()["master_updated"])
+        snapshot = master.read_bytes()
         tip = self.docs_commit()
+        self.check("--remote-tip", self.remote_tip(), code=2)
+        self.assertFalse(self.refresh_master()["master_updated"])
         failed = Mock(side_effect=PermissionError("simulated authentication failure"))
 
         def retry(transport):
@@ -175,10 +218,13 @@ class GitWorkflowTest(unittest.TestCase):
 
         with self.assertRaises(PermissionError):
             retry(failed)
+        self.assertFalse(self.refresh_master()["master_updated"])
         self.assertEqual(self.remote_tip(), self.base)
         self.assertEqual(retry(self.send), "matched")
         self.assertEqual(self.remote_tip(), tip)
         self.assertEqual(retry(failed), "already_current")
+        self.assertFalse(self.refresh_master()["master_updated"])
+        self.assertEqual(master.read_bytes(), snapshot)
         failed.assert_called_once_with(tip)
         self.assertEqual(self.git("rev-list", "--count", f"{self.base}..HEAD"), "1")
         self.assertEqual((self.root / LOG).read_text(encoding="utf-8").count("## 文書のみ"), 1)

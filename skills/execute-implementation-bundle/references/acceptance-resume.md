@@ -8,6 +8,14 @@ Start with a read-only audit of the selected Bundle and inspect its member Issue
 2. Search only for this Bundle ID in `issues/history/YYYY-MM.md`, `changelogs/YYYY-MM-DD.md` and Git history. Compare the relevant entries and diff with the actual files, staged changes and commit contents. Check branch, destination and remote commit history to distinguish committed, sent and integrated work. Missing or stale local tracking data does not establish remote state.
 3. If evidence is missing or inconsistent, report the specific gap. Recheck only what is necessary before proceeding. Stop the affected path on failed checks, unresolved ownership or uncertain approval. Preserve unrelated work and other pending checks.
 
+## Master pointer
+
+At handoff, replace the active pointer with a conditional next step. Keep the acceptance queue intact. Avoid a hardcoded reminder to push after approval. Use the latest audit and the actual delivery history on either side of integration.
+
+- For implementation, resume the single active Issue first. With none active, validate the requested Bundle or the next ready candidate against its Entry Conditions. If none qualifies, report holds and pending checks. Never restart a completed Bundle from a stale pointer.
+- For delivery, match the intended commit to the live destination branch. If already present, including as an ancestor of its tip, skip delivery and verify the audit. On uncertainty or divergence, stop. For outstanding commits require approval covering the full range and repeat the push checks.
+- Never make a pointer-only commit because delivery succeeded. Verify and commit a real generated-region change separately, and obtain approval before sending it. Keep earlier records and other active work unchanged.
+
 ## Decision table
 
 | Input for a handed-off Issue | Expected status and action | Records and Git |
