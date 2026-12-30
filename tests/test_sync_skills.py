@@ -98,6 +98,58 @@ class SyncSkillsTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertFalse((sync_skills.REPO_ROOT / "out").exists())
 
+    def test_duplicate_targets_stop_before_all_writes(self):
+        base = Path(self.tmp.name)
+        config = base / "config.json"
+        with patch.dict(os.environ, BOCCHI_CONFIG=str(config)):
+            for exists in (False, True):
+                if exists:
+                    self.dest.mkdir()
+                    (self.dest / "keep").write_bytes(b"original")
+                cases = [(str(self.dest), str(self.dest), ["codex", "claude"]),
+                         (str(self.dest), str(self.dest / "../skills"), ["codex", "claude"]),
+                         (str(self.dest), str(base / "other"), ["codex", "codex"])]
+                if os.name == "nt":
+                    cases.append((str(self.dest), str(base / "SKILLS"), ["codex", "claude"]))
+                for first, second, targets in cases:
+                    cfg = {"targets": targets, "codex_skills_dir": first, "claude_skills_dir": second,
+                           "backup_dir": str(self.backup)}
+                    config.write_text(json.dumps({"sync": cfg}), encoding="utf8")
+                    before = RecoveryTest.contents(base)
+                    for flags in ([], ["--apply"]):
+                        code, report = run(*flags)
+                        self.assertEqual(code, 2)
+                        self.assertIn("duplicate destination", report["errors"][0])
+                        self.assertEqual(report["targets"], [])
+                        self.assertEqual(RecoveryTest.contents(base), before)
+                        self.assertEqual(self.dest.exists(), exists)
+                        self.assertFalse(self.backup.exists())
+        for flags in ([], ["--apply"]):
+            code, report = run("--target", "codex", "--target", "codex", *flags)
+            self.assertEqual(code, 2)
+            self.assertIn("codex, codex", report["errors"][0])
+            self.assertIn("specify once", report["errors"][0])
+            self.assertEqual(report["targets"], [])
+
+    def test_relative_and_alias_paths(self):
+        previous = os.getcwd()
+        try:
+            os.chdir(self.tmp.name)
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                sync_skills.check_targets([("a", Path("skills")), ("b", self.dest)])
+        finally:
+            os.chdir(previous)
+        self.dest.mkdir()
+        alias = Path(self.tmp.name) / "alias"
+        if sys.platform == "win32":
+            import _winapi
+            _winapi.CreateJunction(str(self.dest), str(alias))
+        else:
+            alias.symlink_to(self.dest, target_is_directory=True)
+        for suffix in ("", "missing"):
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                sync_skills.check_targets([("a", alias / suffix), ("b", self.dest / suffix)])
+
 
 class RecoveryTest(unittest.TestCase):
     """Drive the CLI against a tiny distribution and private, disposable roots."""
@@ -114,7 +166,7 @@ class RecoveryTest(unittest.TestCase):
         self.work = sync_skills.workspace(self.dest)
         self.backup = self.root / "backups"
         self.args = ("--dest", str(self.dest.parent), "--backup-dir", str(self.backup))
-        for name, value in [("REPO_ROOT", repo), ("read_version", lambda: "2"),
+        for name, value in [("REPO_ROOT", repo), ("ASSETS", {"demo": ()}), ("read_version", lambda: "2"),
                             ("load_config", lambda: {})]:
             mocked = patch.object(sync_skills, name, value)
             mocked.start()
@@ -152,16 +204,12 @@ class RecoveryTest(unittest.TestCase):
 
     def test_backup_copy_marker_and_first_rename_fail_before_switch(self):
         original = self.old()
-        copy = shutil.copytree
-
-        def copy_failure(src, dst, **kwargs):
-            if src == self.source:
-                (dst / "partial").write_bytes(b"partial")
-                raise OSError("copy interrupted")
-            return copy(src, dst, **kwargs)
+        def copy_failure(dst, contents):
+            (dst / "partial").write_bytes(b"partial")
+            raise OSError("copy interrupted")
 
         for fault in [patch.object(shutil, "copytree", side_effect=OSError("backup")),
-                      patch.object(shutil, "copytree", copy_failure),
+                      patch.object(sync_skills, "write_planned", copy_failure),
                       patch.object(Path, "write_text", side_effect=OSError("marker")),
                       self.interrupt("demo")]:
             with self.subTest(fault=fault), fault:
@@ -171,14 +219,13 @@ class RecoveryTest(unittest.TestCase):
 
     def test_mid_copy_edits_to_active_files_or_marker_are_preserved(self):
         self.old()
-        copy = shutil.copytree
+        write = sync_skills.write_planned
         for filename in ("custom", sync_skills.MARKER):
-            def edit(src, dst, **kwargs):
-                if src == self.source:
-                    (self.dest / filename).write_bytes(b"another writer")
-                return copy(src, dst, **kwargs)
+            def edit(dst, contents):
+                (self.dest / filename).write_bytes(b"another writer")
+                return write(dst, contents)
 
-            with self.subTest(filename=filename), patch.object(shutil, "copytree", edit):
+            with self.subTest(filename=filename), patch.object(sync_skills, "write_planned", edit):
                 self.assertEqual(self.apply()["result"], "failed")
                 self.assertEqual((self.dest / filename).read_bytes(), b"another writer")
                 self.assertFalse(self.work.exists())

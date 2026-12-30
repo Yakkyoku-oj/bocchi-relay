@@ -22,7 +22,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bocchi_config import REPO_ROOT, expand, is_inside, load_config, read_version  # noqa: E402
-from shared_files import shared_bytes  # noqa: E402
+from check_public import scan_report  # noqa: E402
+from shared_files import check_path, shared_bytes  # noqa: E402
 
 MARKER = ".bocchi-for-loop.json"
 SOURCE_ID = "bocchi-for-loop"
@@ -31,27 +32,71 @@ IGNORED_SUFFIXES = {".pyc", ".pyo"}
 DEFAULT_DIRS = {"codex": "~/.codex/skills", "claude": "~/.claude/skills"}
 DEFAULT_BACKUP = "~/.config/bocchi-for-loop/backups"
 
+# Relative files in addition to SKILL.md and the canonical copies from shared_files.
+# A checkout and an archive ship the same set, independent of local Git ignores.
+ASSETS = {
+    "document-issue-manager": (
+        "agents/openai.yaml", "references/boundary-review.md", "scripts/candidate_parser.py",
+        "scripts/candidate_review.py", "scripts/document_issue_manager.py"),
+    "execute-implementation-bundle": (
+        "agents/openai.yaml", "references/acceptance-resume.md", "references/agent-claude-code.md",
+        "references/agent-codex.md", "references/assignments.md", "references/delegation.md",
+        "scripts/audit_bundle.py", "scripts/plan_delegation.py"),
+    "git-privacy-signing": (
+        "agents/openai.yaml", "scripts/check_migration.py", "scripts/inspect_identity.py",
+        "scripts/verify_history.py"),
+    "implementation-governance-init": (
+        "agents/openai.yaml", "scripts/initialize_governance.py", "scripts/migrate_to_v1.py"),
+    "repo-changelog-publish": (
+        "agents/openai.yaml", "references/git-trust.md", "scripts/dashboard.html",
+        "scripts/generate_dashboard.py"),
+}
 
-def skill_files(root: Path, overrides: dict[str, bytes] | None = None) -> dict[str, bytes]:
-    files = dict(overrides or {})
+
+def skill_files(root: Path) -> dict[str, bytes]:
+    """Inventory an existing installation, including local additions for backup checks."""
+    files = {}
     if not root.is_dir():
         return files
-    for path in sorted(root.rglob("*")):
-        rel = path.relative_to(root)
-        if not path.is_file() or rel.as_posix() == MARKER or rel.as_posix() in files:
-            continue
-        if IGNORED_PARTS.intersection(rel.parts) or path.suffix in IGNORED_SUFFIXES:
-            continue
-        files[rel.as_posix()] = path.read_bytes()
+
+    def visit(folder):
+        for path in folder.iterdir():
+            if linked(path):
+                raise OSError("linked installation entry")
+            rel = path.relative_to(root).as_posix()
+            if path.is_dir():
+                if path.name not in IGNORED_PARTS:
+                    visit(path)
+            elif rel != MARKER and path.suffix not in IGNORED_SUFFIXES:
+                if not path.is_file():
+                    raise OSError("unsupported installation entry")
+                files[rel] = path.read_bytes()
+
+    visit(root)
     return files
 
 
-def distribution(root: Path, names: list[str]) -> dict[str, dict[str, bytes]]:
+def validate_files(root: Path, packages: dict[str, dict[str, bytes]], forbidden: list[str]) -> None:
+    planned = {f"skills/{name}/{rel}": data for name, files in packages.items() for rel, data in files.items()}
+    result = scan_report(root, forbidden, planned=planned)
+    if result["findings"] or result["coverage"]["checked"] != len(planned) or not result["enumeration_complete"]:
+        raise ValueError("public check failed")
+
+
+def distribution(root: Path, names: list[str], forbidden: list[str] | None = None) -> dict[str, dict[str, bytes]]:
     """Snapshot once for the plan, diff and verification across all targets."""
     overrides = {name: {} for name in names}
     for path, data in shared_bytes(root, names).items():
         overrides[path.parts[1]][Path(*path.parts[2:]).as_posix()] = data
-    return {name: skill_files(root / "skills" / name, overrides[name]) for name in names}
+    for name, files in overrides.items():
+        for rel in ("SKILL.md", *ASSETS[name]):
+            if rel in files:
+                raise ValueError("duplicate distribution entry")
+            path = Path("skills", name, rel)
+            check_path(root, path)
+            files[rel] = (root / path).read_bytes()
+    validate_files(root, overrides, forbidden or [])
+    return overrides
 
 
 def read_marker(skill_dir: Path) -> dict | None:
@@ -101,7 +146,7 @@ def recovery(work: Path) -> dict:
 
 
 def plan_skill(name: str, new: dict[str, bytes], dest_root: Path, version: str,
-               adopt: bool, with_diff: bool) -> dict:
+               adopt: bool, with_diff: bool, forbidden: list[str] | None = None) -> dict:
     dest = dest_root / name
     entry: dict[str, object] = {"name": name, "dest": str(dest)}
     work = workspace(dest)
@@ -121,6 +166,11 @@ def plan_skill(name: str, new: dict[str, bytes], dest_root: Path, version: str,
         entry.update(state="conflict", reason="invalid management marker")
         return entry
     old = skill_files(dest)
+    try:
+        validate_files(REPO_ROOT, {name: old}, forbidden or [])
+    except ValueError:
+        entry.update(state="conflict", reason="check existing files locally before comparing")
+        return entry
     added = sorted(set(new) - set(old))
     removed = sorted(set(old) - set(new))
     changed = sorted(rel for rel in set(new) & set(old) if new[rel] != old[rel])
@@ -136,7 +186,7 @@ def plan_skill(name: str, new: dict[str, bytes], dest_root: Path, version: str,
             entry["reason"] = "same-name skill was not installed by this tool; rerun with --adopt to take it over (it is backed up first)"
     elif marker.get("source") != SOURCE_ID:
         entry["state"] = "conflict"
-        entry["reason"] = f"owned by another source: {marker.get('source')!r}"
+        entry["reason"] = "owned by another source"
     elif content_same and marker.get("version") == version:
         entry["state"] = "unchanged"
     else:
@@ -180,6 +230,15 @@ def rollback(dest: Path, work_id: os.stat_result, old_id: os.stat_result | None,
     return result
 
 
+def write_planned(new: Path, contents: dict[str, bytes]) -> None:
+    """Only create the validated files. Never walk the source again during apply."""
+    for rel, data in contents.items():
+        path = new / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as stream:
+            stream.write(data)
+
+
 def install(name: str, source: Path, dest_root: Path, version: str, backup_root: Path | None,
             *, plan: dict | None = None, contents: dict[str, bytes] | None = None) -> str | None:
     """Switch one skill. A surviving workspace blocks automatic retries."""
@@ -214,19 +273,7 @@ def install(name: str, source: Path, dest_root: Path, version: str, backup_root:
             plan["backup"] = str(backup)
         new.mkdir()
         new_id = new.stat()
-        # Keep file modes and the existing recovery boundary. Never read stale
-        # bundled bytes here. A generated file can also be absent in the checkout.
-        def copy_planned(src, dst):
-            rel = Path(src).relative_to(source).as_posix()
-            if rel in contents:
-                Path(dst).write_bytes(contents[rel])
-                shutil.copymode(src, dst)
-
-        shutil.copytree(source, new, dirs_exist_ok=True, copy_function=copy_planned,
-                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
-        for rel, data in contents.items():
-            if not (new / rel).exists():
-                (new / rel).write_bytes(data)
+        write_planned(new, contents)
         (new / MARKER).write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
         if "SKILL.md" not in contents or skill_files(new) != contents or read_marker(new) != expected:
             raise OSError("staged skill verification failed")
@@ -277,9 +324,36 @@ def resolve_targets(args: argparse.Namespace, config: dict) -> list[tuple[str, P
     return targets
 
 
+def target_identity(path: Path) -> tuple[int, int, Path]:
+    """Identify the nearest existing ancestor and the OS-normalized missing suffix."""
+    path = path.resolve()
+    current = path
+    while True:
+        try:
+            info = current.stat()
+        except FileNotFoundError:
+            if current == current.parent:
+                raise
+            current = current.parent
+            continue
+        if not stat.S_ISDIR(info.st_mode):
+            raise NotADirectoryError("target must be a directory")
+        return info.st_dev, info.st_ino, path.relative_to(current)
+
+
+def check_targets(targets: list[tuple[str, Path]]) -> None:
+    seen = {}
+    for name, path in targets:
+        key = target_identity(path)
+        if key in seen:
+            raise ValueError(f"duplicate destination for {seen[key]} and {name}; select one or use separate directories")
+        seen[key] = name
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--target", choices=["codex", "claude", "all"], help="default: sync.targets in the user config, else codex")
+    parser.add_argument("--target", choices=["codex", "claude", "all"], action="append",
+                        help="default: sync.targets in the user config, else codex")
     parser.add_argument("--dest", type=Path, help="explicit destination skill directory (overrides --target)")
     parser.add_argument("--skill", action="append", help="limit to this skill (repeatable)")
     parser.add_argument("--apply", action="store_true", help="write changes; default is a dry run")
@@ -291,25 +365,37 @@ def main(argv: list[str] | None = None) -> int:
     config = load_config()
     version = read_version()
     skills_root = REPO_ROOT / "skills"
-    names = sorted(p.name for p in skills_root.iterdir() if (p / "SKILL.md").is_file())
+    names = sorted(ASSETS)
     if args.skill:
         unknown = sorted(set(args.skill) - set(names))
         if unknown:
-            raise SystemExit(f"unknown skill(s): {', '.join(unknown)}")
+            raise SystemExit("unknown skill(s): select a registered skill")
         names = [n for n in names if n in args.skill]
 
     backup_base = args.backup_dir or expand(config.get("sync", {}).get("backup_dir", DEFAULT_BACKUP))
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     report: dict[str, object] = {"version": version, "mode": "apply" if args.apply else "dry-run", "targets": [], "errors": []}
     errors: list[str] = report["errors"]  # type: ignore[assignment]
-    if is_inside(backup_base, REPO_ROOT):
-        errors.append(f"backup directory must be outside the repository: {backup_base}")
-
-    targets = resolve_targets(args, config)
+    targets = []
     try:
-        packages = distribution(REPO_ROOT, names)
-    except (OSError, ValueError) as error:
-        errors.append(f"cannot prepare skill files: {error}")
+        if args.target and len(args.target) > 1:
+            raise ValueError(f"repeated --target ({', '.join(args.target)}); specify once or use --target all")
+        args.target = args.target[0] if args.target else None
+        targets = resolve_targets(args, config)
+        check_targets(targets)
+        if is_inside(backup_base, REPO_ROOT):
+            raise ValueError("backup directory must be outside the repository")
+    except ValueError as error:
+        errors.append(str(error))
+        targets = []
+    except (OSError, RuntimeError):
+        errors.append("cannot resolve destinations; check directory names, links and permissions")
+        targets = []
+    try:
+        forbidden = config.get("public_check", {}).get("forbidden", [])
+        packages = distribution(REPO_ROOT, names, forbidden)
+    except (OSError, ValueError):
+        errors.append("cannot prepare skill files: check required assets, links and public check locally")
         targets = []
     roots = [backup_base, *(path for _, path in targets)]
     for target, dest_root in targets:
@@ -324,9 +410,10 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 if any(is_inside(root, area) for area in (dest, workspace(dest)) for root in roots):
                     raise OSError("backup or target overlaps an installation or recovery directory")
-                plans.append(plan_skill(name, packages[name], dest_root, version, args.adopt, args.diff))
-            except OSError as error:
-                plans.append({"name": name, "dest": str(dest), "state": "conflict", "reason": str(error)})
+                plans.append(plan_skill(name, packages[name], dest_root, version, args.adopt, args.diff, forbidden))
+            except (OSError, RuntimeError):
+                plans.append({"name": name, "dest": str(dest), "state": "conflict",
+                              "reason": "check installation paths, overlap, links and access locally"})
         entry["skills"] = plans
         blocked = [p for p in plans if p["state"] in {"unmanaged", "conflict"}]
         for plan in blocked:

@@ -35,6 +35,7 @@ class SharedSyncTest(unittest.TestCase):
         self.targets = {"codex": self.codex, "claude": self.claude}
         config = {"sync": {f"{name}_skills_dir": str(path) for name, path in self.targets.items()}}
         config["sync"]["backup_dir"] = str(self.backups)
+        self.config = config
         for field, value in [("REPO_ROOT", self.repo), ("load_config", lambda: config),
                              ("read_version", lambda: "test")]:
             mocked = patch.object(sync, field, value)
@@ -75,6 +76,59 @@ class SharedSyncTest(unittest.TestCase):
         self.assertTrue(all(p["state"] == "unchanged" for t in self.sync("--target", "all")["targets"]
                             for p in t["skills"]))
         self.assertEqual(snapshot(self.repo), before)
+
+    def test_only_registered_assets_in_archive_and_checkout(self):
+        skill = self.repo / "skills" / shared.PUBLISH
+        expected = snapshot(self.repo / "skills")
+        for rel in ("trace.log", "config.json", "references/draft.md", "scripts/stray.py",
+                    "missing/deep/foo.tmp", ".cache/debug.txt", "__pycache__/junk.pyc"):
+            path = skill / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"private-content")
+        (self.repo / "skills/unlisted").mkdir()
+        (self.repo / "skills/unlisted/SKILL.md").write_bytes(b"private-content")
+        for checkout in (False, True):
+            if checkout:
+                (self.repo / ".gitignore").write_bytes(b"*.log\n")
+                subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+            dest = self.base / str(checkout)
+            args = ("--dest", str(dest), "--diff")
+            dry = self.sync(*args)
+            self.assertNotIn("private-content", json.dumps(dry))
+            installed = self.sync(*args, "--apply")
+            self.assertEqual([p["added"] for p in dry["targets"][0]["skills"]],
+                             [p["added"] for p in installed["targets"][0]["skills"]])
+            self.assertEqual({k: v for k, v in snapshot(dest).items() if k.name != sync.MARKER}, expected)
+            self.assertFalse((dest / shared.PUBLISH / "missing").exists())
+
+    def test_snapshot_preflight_blocks_all_without_disclosing_findings(self):
+        args = ("--target", "all", "--diff")
+        self.config["public_check"] = {"forbidden": ["synthetic-private"]}
+        self.sync(*args, "--apply")
+        before = [snapshot(path) for path in self.targets.values()]
+        original = self.repo / "rules/git-workflow.md"
+        clean = original.read_bytes()
+        for data in (b"synthetic-private", b"bad\x00text", b"\xff", b"bad@" + b"host.invalid"):
+            original.write_bytes(data)
+            for apply in ([], ["--apply"]):
+                report = self.sync(*args, *apply, code=2)
+                self.assertNotIn("synthetic-private", json.dumps(report))
+                self.assertNotIn("host.invalid", json.dumps(report))
+                self.assertEqual(report["targets"], [])
+        original.write_bytes(clean)
+        self.config["public_check"]["forbidden"] = ["dashboard.html"]
+        self.sync(*args, "--apply", code=2)
+        self.assertEqual(before, [snapshot(path) for path in self.targets.values()])
+        self.assertFalse(self.backups.exists())
+
+    def test_missing_or_linked_required_asset_blocks_before_installation(self):
+        args = ("--target", "all", "--apply")
+        asset = self.repo / "skills" / shared.PUBLISH / "scripts/dashboard.html"
+        asset.unlink()
+        self.sync(*args, code=2)
+        os.link(self.repo / "rules/git-workflow.md", asset)
+        self.sync(*args, code=2)
+        self.assertFalse(any(p.exists() for p in (self.codex, self.claude, self.backups)))
 
     def test_single_skill_uses_same_planned_revision_for_both_targets(self):
         source = self.repo / "rules/git-workflow.md"

@@ -6,7 +6,7 @@
 
 - Current Bundle: `未選択`
 - Current Issue: `なし`
-- 次の作業: [再監査後の改善計画](_candidates/review-post-bundle20.md) を参照し、実行依頼時に対象 Bundle の着手条件と最新の監査結果を確認する。
+- 次の作業: [改善計画](_candidates/review-post-bundle20.md) と最新の監査結果を照合し、着手条件を満たす次の Bundle を確認する。取り込み前に承認範囲と送信先の実態を確認する。
 
 ## ドキュメントルート
 
@@ -30,8 +30,8 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 57件（done 57）
-- Bundle: 21件（完了 21・引き渡し候補 21）
+- Issue: 59件（done 59）
+- Bundle: 22件（完了 22・引き渡し候補 22）
 - 次の ready Bundle: なし
 
 ### 利用者の確認キュー

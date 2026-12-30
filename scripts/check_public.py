@@ -113,7 +113,9 @@ def approved_holder(root: Path, path: Path, lines: list[str]) -> tuple[int, int]
     return number, match.start(1)
 
 
-def scan_report(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = ()) -> dict:
+def scan_report(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] = (),
+                planned: dict[str, bytes] | None = None) -> dict:
+    """Check either the working tree or an exact in-memory distribution snapshot."""
     literal_rules = [(term, re.compile(re.escape(term), re.IGNORECASE)) for term in forbidden if term.strip()]
     findings: list[dict[str, object]] = []
     coverage = {"total": 0, "checked": 0, "excluded": 0, "failed": 0}
@@ -121,7 +123,7 @@ def scan_report(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] =
     report = {"findings": findings, "coverage": coverage, "diagnostics": diagnostics,
               "enumeration_complete": True}
     try:
-        paths = candidate_files(root)
+        paths = candidate_files(root) if planned is None else [root / rel for rel in sorted(planned)]
     except (OSError, subprocess.CalledProcessError, UnicodeError):
         report["enumeration_complete"] = False
         diagnostics.append({"reason": "enumeration"})
@@ -138,7 +140,7 @@ def scan_report(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] =
         for rule in path_rules:
             findings.append({"file": label, "line": 0, "rule": rule, "match": "<redacted>"})
         try:
-            data = read_candidate(root, path)
+            data = read_candidate(root, path) if planned is None else planned[rel]
         except OSError as exc:
             coverage["failed"] += 1
             reason = "missing" if isinstance(exc, FileNotFoundError) else "unreadable"
@@ -158,7 +160,7 @@ def scan_report(root: Path, forbidden: list[str], *, explicit: tuple[str, ...] =
             continue
         coverage["checked"] += 1
         lines = text.splitlines()
-        holder = approved_holder(root, path, lines)
+        holder = approved_holder(root, path, lines) if planned is None else None
         for number, line in enumerate(lines, start=1):
             # The distribution license uses only the pinned, holder-only exception.
             if ALLOW_MARKER in line and not (root == REPO_ROOT and rel == "LICENSE"):
