@@ -4,7 +4,7 @@
 
 ぼっち Relay（ぼっちリレー、英語名 Bocchi Relay）は、個人開発で Codex や Claude Code に実装・検証・レビューを引き継ぐためのスキルと運用ルールです。作業内容と進捗はローカルの Markdown で管理します。
 
-配布元 `bocchi-relay` ／ 配布版 **1.2.1** ／ 運用規則 **v1** ／ Python 3.10 以上と Git
+配布元 `bocchi-relay` ／ 配布版 **1.3.0** ／ 運用規則 **v1** ／ Python 3.10 以上と Git
 
 ## はじめに
 
@@ -93,6 +93,8 @@ python -B skills/repo-changelog-publish/scripts/generate_dashboard.py --repo "..
 [設定と復元の資料](documents/guides/maintenance.md) · [変更履歴](CHANGELOG.md) · [互換性の確認結果](tests/compatibility.md)
 
 ## スキルの同期
+
+1.3.0 では同期時に必要な処理を各 Python ファイルへ組み込みます。[配布用ファイルを1本だけ使う](documents/guides/installation.md#配布用ファイルを1本だけ使う)場合は、同期先の `scripts/` から取り出してください。リポジトリの `skills/` は開発用の分割した正本です。既存環境では[更新と復元の手順](documents/guides/maintenance.md)を先に確認してください。
 
 ```sh
 python scripts/sync_skills.py                       # dry-run（何も書かない）

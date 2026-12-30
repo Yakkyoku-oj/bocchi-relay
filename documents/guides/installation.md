@@ -35,7 +35,7 @@ cd bocchi-relay
 
 JSON の先頭の `mode` は `dry-run` です。各スキルの `state` と末尾の `errors` を見ます。
 
-同期するのは `SKILL.md`、[配布一覧の ASSETS](../../scripts/sync_skills.py) に登録したファイル、[共通ファイルの正本](../../scripts/shared_files.py) から作る同梱物です。Git の有無にかかわらず、未登録のファイルやフォルダー（ログ、キャッシュ、一時ファイル、個人設定など）は読み込みません。新しい配布資材は一覧への登録と試験が必要です。
+同期するのは `SKILL.md`、[配布一覧の ASSETS](../../scripts/sync_skills.py) に登録したファイル、[共通ファイルの正本](../../scripts/shared_files.py) から作る同梱物です。[同期時の生成処理](../../scripts/standalone.py) が必要な Python モジュールと HTML を組み込みます。Git の有無にかかわらず、未登録のファイルやフォルダー（ログ、キャッシュ、一時ファイル、個人設定など）は読み込みません。新しい配布資材は一覧への登録と試験が必要です。既存の環境では先に[更新と復元の手順](maintenance.md)を確認してください。
 
 必要なファイルの欠落やリンク、配置予定の名前・内容の公開検査で検出や検査不能がある場合は全対象の適用を止めます。既存ファイルを安全に比較できない場合も差分を表示しません。配布元の `python -B scripts/check_public.py` と対象フォルダーを手元で確認してください。検査結果に含まれる値は共有しないでください。
 
@@ -75,6 +75,28 @@ python -B scripts/sync_skills.py --target claude --diff
 | `git-privacy-signing` | 希望に応じてメール保護や署名を確認する |
 
 同期だけで Git のメールや署名設定は変わりません。[メール保護を推奨しています](../../README.md#コミットのメール保護と署名)。
+
+### 配布用ファイルを1本だけ使う
+
+1.3.0 では、上で確認した同期先の `<スキル名>/scripts/` から使いたい `.py` を1本だけコピーできます。配布元の `skills/` やソースアーカイブには開発用の正本が分割されているため、先に同期して配布用ファイルを生成してください。
+
+エージェントの導入先を変更せずに生成する場合は、配布元の外にある新しい空の場所を `--dest` に指定します。次の例はダッシュボードだけを使う場合です。
+
+```sh
+python -B scripts/sync_skills.py --dest "../relay-export" --skill repo-changelog-publish --diff
+python -B scripts/sync_skills.py --dest "../relay-export" --skill repo-changelog-publish --apply
+python -B scripts/sync_skills.py --dest "../relay-export" --skill repo-changelog-publish
+```
+
+`unchanged` を確認し、`../relay-export/repo-changelog-publish/scripts/generate_dashboard.py` を任意の場所にコピーします。次の2つのパスをコピー先と対象プロジェクトの絶対パスに置き換えてください。
+
+```sh
+python -I -B "<コピー先>/generate_dashboard.py" --repo "<対象プロジェクト>"
+```
+
+HTML と読み取り専用の監査・要件照合を内包しています。正常な台帳では件数・所属・確認待ちを表示します。監査不能なら「未確認」、要件対応表を照合できなければ「再確認」です。出力先は通常 `documents/dashboard/index.html`、互換ルートの場合は `docs/dashboard/index.html` です。生成した HTML はローカルに保ち、公開は明示したときだけ行います。
+
+ほかのスクリプトも同じ手順で生成し、それぞれの CLI 引数と権限に従って実行します。Git を使う検査には Git が必要です。スキルとして使う場合は `SKILL.md` や参照資料を含む同期先一式を維持してください。
 
 ## 4. 利用先に移る
 

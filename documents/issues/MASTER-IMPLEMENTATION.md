@@ -30,8 +30,8 @@
 
 <!-- bocchi:generated:start -->
 - 適用版: v1
-- Issue: 64件（done 64）
-- Bundle: 25件（完了 25・引き渡し候補 25）
+- Issue: 66件（done 66）
+- Bundle: 26件（完了 26・引き渡し候補 26）
 - 次の ready Bundle: なし
 
 ### 利用者の確認キュー
